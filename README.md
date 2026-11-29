@@ -57,7 +57,7 @@ profile_page/
 
 Pick a template with the switcher at the bottom of the page (the choice is remembered),
 or link to one directly with `?template=new-year` / `?template=code` / `?template=halloween` /
-`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=airplane`. **New Year** is the default.
+`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=airplane`. **Space** is the default.
 Every template renders the same `profile-data.json`.
 
 - **Chess Halloween** (`templates/chess-halloween/`) — a green & white chess board where
