@@ -57,7 +57,7 @@ profile_page/
 
 Pick a template with the switcher at the bottom of the page (the choice is remembered),
 or link to one directly with `?template=new-year` / `?template=code` / `?template=halloween` /
-`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space`. **New Year** is the default.
+`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=airplane`. **New Year** is the default.
 Every template renders the same `profile-data.json`.
 
 - **Chess Halloween** (`templates/chess-halloween/`) — a green & white chess board where
@@ -303,7 +303,16 @@ layout, phones the tall one.
   purple X peak grows with every collision until `X · 5σ НЭЭЛТ!`. The boson makes the test chamber
   weightless (**Жингүйдэл**: objects and both scientists float) or pulls everything in
   (**Хэт таталцал**). It never mixes with the three-body sky.
-- **Profile as a planetary system** — under the header (name, title, location, stats) the
+- **Pilot dossier** — the introduction is written as a spacecraft pilot's ID: nickname, call sign
+  (`BATAHA-1`), rank (title), base (location), status (`● Нисэж буй · <current employer>`), flight
+  experience (years · missions · discoveries = projects), licences (certifications), specialisation
+  (summary) and comms (spoken languages), with mission patches, stats, a barcode and an ID serial.
+  Email and phone stay blurred until hovered.
+- **Flight log** — the Earth (Туршлага) panel shows the career as *Нислэгийн түүх*, a time strip with
+  one coloured segment per employer (the current one pulsing), and *Нислэгийн тэмдэглэл*, numbered
+  missions `МИСС-01…` newest first with dates, duration, station (company), role, notes and status
+  (`● Нисэж буй` / `✓ Газардсан`).
+- **Profile as a planetary system** — under the pilot dossier the
   introduction is a small solar system drawn on Canvas. The star in the middle is rendered like the
   three suns above (granulation, sunspots, corona, prominences) with the nickname and title on it.
   The five sections are real-looking planets on tilted Keplerian orbits (inner ~40 s, outer ~3.5 min),
@@ -324,3 +333,35 @@ layout, phones the tall one.
   blue ion engines that cruises, charges its drive and jumps to lightspeed.
 
 Validation: `node --test tests/space.test.cjs`.
+
+## Drone template
+
+Open `index.html?template=airplane` or choose **Drone 🚁** in the template switcher.
+The first screen is split: a dependency-free Canvas drone flight over Mongolian
+landscapes (turtle rock, gers, river, desert dunes, volcano) fills two thirds,
+and the profile introduction fills the remaining third. Scrolling down shows work
+experience (timeline), skills, projects, education, certificates and languages.
+
+- The quadcopter hovers in place and can **climb or descend anywhere**:
+  **↑ / R** up, **↓ / F** down. **W S** forward/back, **A D** turn through 360°,
+  **← →** strafe sideways. Hold **Shift** or toggle **Хурд** for faster flight.
+- On-screen pads (movement + Өгсөх/Буух) work with mouse and touch; mouse drag on
+  the scene also steers. Keys steer only while the flight view has focus, so the
+  page scrolls normally otherwise.
+- **P** or **Түр зогсоох** pauses; **Эхнээс нь** resets; **Нисэх орчин** jumps to a landmark.
+- Terrain protection looks ahead and keeps at least 60 m above ground, trees and
+  landmarks. Maximum altitude is 3,000 m. The HUD shows speed, vertical rate,
+  heading, altitude, clearance and distance.
+- The intro shows the nickname only; email and phone stay blurred until hovered.
+- Work experience is a **flight route**: each job is a waypoint with its own
+  aircraft icon, oldest to newest (hot-air balloon, biplane, propeller plane,
+  glider, helicopter, airliner, jet), and the current job is the drone. A small
+  drone travels down the dashed route as you scroll; the intro's recent jobs link
+  to their waypoints. Skills, projects (hangar bays), education and languages
+  carry matching aviation icons.
+- Reduced-motion users start paused. Hidden tabs suspend movement; losing focus
+  clears held controls. On narrow screens the flight, intro and sections stack.
+
+Validation: `node --test tests/airplane.test.cjs`. Clearance while descending,
+hover/lift/strafe, ceiling, mesh interpolation, near-plane clipping, profile
+escaping and the render/control lifecycle have automated coverage.

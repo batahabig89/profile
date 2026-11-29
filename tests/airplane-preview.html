@@ -1,0 +1,4 @@
+<!doctype html><html data-template="airplane"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="../templates/airplane/airplane.css"><div id="templateRoot"></div><script src="../templates/airplane/airplane.js"></script><script>
+window.addEventListener('error',e=>{const d=document.createElement('pre');d.style='position:fixed;top:200px;left:0;z-index:9999;background:white;color:red';d.textContent=e.message+' '+e.lineno+' '+e.error?.stack;document.body.append(d);});ProfileTemplates.airplane.render({},document.getElementById('templateRoot'));
+const select=document.querySelector('select');select.value=new URLSearchParams(location.search).get('place')||'turtle';select.dispatchEvent(new Event('change'));
+</script></html>
