@@ -89,6 +89,19 @@
     // because some systems render them as "?").
     const PROJECT_BADGES = [['planet', 265], ['satellite', 195], ['rocket', 20], ['comet', 320], ['telescope', 150], ['star', 45]];
     const icon = (name, cls) => `<svg class="sp-ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+    // Career as a flight log: "YYYY-M" dates → months, oldest first, numbered missions.
+    function monthIndex(v) { const m = String(v == null ? '' : v).match(/(\d{4})(?:\D+(\d{1,2}))?/); return m ? +m[1] * 12 + Math.min(12, Math.max(1, +m[2] || 1)) - 1 : null; }
+    function careerLog(exp, now) {
+        const nowM = now.getFullYear() * 12 + now.getMonth();
+        const items = (exp || []).map(e => {
+            const d = e.duration || {}, s = monthIndex(d.start), present = /present|now|одоо/i.test(String(d.end || '')), en = present ? nowM : monthIndex(d.end);
+            return { ...e, start: d.start, end: d.end, s, en: en == null ? s : en, present };
+        }).filter(x => x.s != null).sort((a, b) => a.s - b.s);
+        items.forEach((it, i) => { it.months = Math.max(1, it.en - it.s); it.code = `МИСС-${String(i + 1).padStart(2, '0')}`; });
+        return items;
+    }
+    function formatMonths(m) { const y = Math.floor(m / 12), mo = m % 12; return [y ? `${y} жил` : '', mo ? `${mo} сар` : ''].filter(Boolean).join(' ') || '1 сар'; }
+
     function profileHtml(data) {
         const info = data.personalInfo || {}, name = info.nickname || String(info.name || '').split(/\s+/)[0];
         const exp = data.experience || [], loc = (info.location || []).join(', ');
@@ -105,13 +118,34 @@
             + `<div class="sp-star" aria-hidden="true"><b>${esc(name)}</b><small>${esc(String(info.title || '').split('|')[0].trim())}</small></div>`
             + planets.map(([id, kind, lbl, pname, h], i) => `<button type="button" class="sp-planet${i ? '' : ' is-active'}" role="tab" id="sp-t-${id}" aria-selected="${!i}" aria-controls="sp-p-${id}" data-panel="${id}" data-kind="${kind}" style="--h:${h}"><span class="sp-planet-body"></span><span class="sp-planet-label">${lbl}<small>${pname}</small></span></button>`).join('')
             + `</div>`;
+        // Pilot dossier: the introduction written as a spacecraft pilot's ID.
+        const log = careerLog(exp, new Date()), current = log.filter(x => x.present).pop() || log[log.length - 1];
+        const callSign = `${String(name).toUpperCase()}-1`, rank = String(info.title || '').split('|')[0].trim();
+        const certs = (data.certifications || []).map(c => c.name).join(' · '), langs = Object.entries(data.spokenLanguages || {}).map(([k, v]) => `${k} (${v})`).join(' · ');
+        const field = (dt, dd, cls) => dd ? `<div><dt>${dt}</dt><dd${cls ? ` class="${cls}"` : ''}>${dd}</dd></div>` : '';
+        const serial = `${callSign.replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'PLT'}-${log.length ? Math.floor(log[0].s / 12) : '0000'}-${String(log.length).padStart(4, '0')}`;
+        const pilotCard = `<header class="sp-pilot" aria-label="Нисгэгчийн мэдээлэл"><div class="sp-pilot-badge"><div class="sp-emblem" aria-hidden="true"><span class="sp-orbit"><i></i></span><span class="sp-orbit sp-orbit2"><i></i></span>${icon('rocket', 'sp-emblem-ic')}</div><span class="sp-pilot-id">ID · ${esc(serial)}</span></div>`
+            + `<div class="sp-pilot-main"><span class="sp-eyebrow">${icon('star')} НИСГЭГЧИЙН МЭДЭЭЛЭЛ · PILOT DOSSIER</span><h2>${esc(name)}</h2><p class="sp-role">${esc(info.title)}</p>`
+            + `<dl class="sp-pilot-grid">${field('Дуудлагын нэр', esc(callSign))}${field('Цол', esc(rank))}${field('Бааз', esc(loc))}`
+            + `${field('Төлөв', current ? `● ${current.present ? 'Нисэж буй' : 'Газардсан'} · ${esc(current.company)}` : '', current && current.present ? 'sp-live' : '')}`
+            + `${field('Нислэгийн туршлага', years ? `${years}+ жил · ${log.length} нислэг · ${(data.projects || []).length} нээлт` : '')}${field('Лиценз', esc(certs))}`
+            + `${field('Мэргэшил', esc(((data.summary || {}).lines || []).join(' · ')))}${field('Холбоо', esc(langs))}</dl>`
+            + `<div class="sp-chips">${info.email ? secret(info.email, 'mailto:' + info.email, 'mail') : ''}${info.phone ? secret(info.phone, 'tel:' + String(info.phone).replace(/\s+/g, ''), 'phone') : ''}</div></div>`
+            + `<div class="sp-pilot-side"><div class="sp-stats">${years ? stat(years + '+', 'жил нислэгт', 'rocket') : ''}${stat(log.length, 'нислэг', 'satellite')}${stat((data.projects || []).length, 'нээлт', 'planet')}</div>`
+            + `<div class="sp-patches" aria-hidden="true">${['rocket', 'planet', 'satellite', 'comet'].map((ic, k) => `<span style="--h:${[30, 265, 195, 320][k]}">${icon(ic)}</span>`).join('')}</div>`
+            + `<div class="sp-barcode" aria-hidden="true"><i></i><span>${esc(serial)}</span></div></div></header>`;
+        // Flight history: a strip of every mission on one time axis, then the log (newest first).
+        const minY = log.length ? Math.floor(log[0].s / 12) : new Date().getFullYear(), nowM = new Date().getFullYear() * 12 + new Date().getMonth(), span = Math.max(12, nowM - minY * 12 + 1);
+        const ticks = []; for (let y = minY; y * 12 <= nowM; y += Math.max(1, Math.ceil((nowM / 12 - minY) / 6))) ticks.push(y);
+        const history = log.length ? `<div class="sp-history"><h4>Нислэгийн түүх</h4><div class="sp-flightpath" role="img" aria-label="Нислэгийн түүх: ${esc(log.map(x => `${x.start}–${x.present ? 'одоо' : x.end} ${x.company}`).join('; '))}">`
+            + log.map((x, k) => `<span class="sp-seg${x.present ? ' sp-live' : ''}" style="left:${((x.s - minY * 12) / span * 100).toFixed(2)}%;width:${Math.max(1.2, x.months / span * 100).toFixed(2)}%;--h:${(k * 47 + 200) % 360}" title="${esc(`${x.code} · ${x.company} · ${formatMonths(x.months)}`)}"><b>${esc(x.company)}</b></span>`).join('')
+            + `</div><div class="sp-years">${ticks.map(y => `<span style="left:${((y * 12 - minY * 12) / span * 100).toFixed(2)}%">${y}</span>`).join('')}</div></div>` : '';
+        const logHtml = `<h4>Нислэгийн тэмдэглэл</h4><ol class="sp-log">${log.slice().reverse().map(x => `<li class="${x.present ? 'sp-live' : ''}"><div class="sp-log-head"><span class="sp-log-code">${x.code}</span><span class="sp-log-status">${x.present ? '● Нисэж буй' : '✓ Газардсан'}</span></div>`
+            + `<b>${esc(x.role)}</b><em>${icon('satellite')} ${esc(x.company)}${x.type ? ` · ${esc(x.type)}` : ''}</em><span class="sp-log-when">${esc(x.start)} → ${x.present ? 'одоо' : esc(x.end)} · ${formatMonths(x.months)}</span>${(x.description || []).map(t => `<p>${esc(t)}</p>`).join('')}</li>`).join('')}</ol>`;
         const panel = (id, extra) => `<article class="sp-card sp-panel${id === 'exp' ? ' is-active' : ''}${extra || ''}" role="tabpanel" id="sp-p-${id}" aria-labelledby="sp-t-${id}" data-panel="${id}">`;
         return `<section class="sp-about" aria-label="Профайл"><canvas class="sp-about-bg" aria-hidden="true"></canvas><div class="sp-about-inner">`
-            + `<header class="sp-about-head"><div class="sp-emblem" aria-hidden="true"><span class="sp-orbit"><i></i></span><span class="sp-orbit sp-orbit2"><i></i></span>${icon('planet', 'sp-emblem-ic')}</div>`
-            + `<div class="sp-about-text"><span class="sp-eyebrow">${icon('star')} ОПЕРАТОР · PROFILE</span><h2>${esc(name)}</h2><p class="sp-role">${esc(info.title)}</p>`
-            + `<p class="sp-summary">${esc(((data.summary || {}).lines || []).join(' · '))}</p><div class="sp-chips">${loc ? `<span class="sp-chip">${icon('pin')} ${esc(loc)}</span>` : ''}${info.email ? secret(info.email, 'mailto:' + info.email, 'mail') : ''}${info.phone ? secret(info.phone, 'tel:' + String(info.phone).replace(/\s+/g, ''), 'phone') : ''}</div></div>`
-            + `<div class="sp-stats">${years ? stat(years + '+', 'жил тойрог замд', 'rocket') : ''}${stat((data.projects || []).length, 'төсөл', 'planet')}${stat(skillCount, 'ур чадвар', 'satellite')}</div></header>`
-            + `<div class="sp-system-wrap">${system}<div class="sp-panels">${panel('exp')}${head('rocket', 'Нислэгийн бүртгэл', 'Ажлын туршлага')}<ol class="sp-timeline">${exp.map((e, i) => { const d = e.duration || {}; return `<li style="--i:${i}"><span class="sp-when">${esc(d.start)} — ${esc(d.end)}</span><b>${esc(e.role)}</b><em>${esc(e.company)}</em>${(e.description || []).map(x => `<p>${esc(x)}</p>`).join('')}</li>`; }).join('')}</ol></article>`
+            + pilotCard
+            + `<div class="sp-system-wrap">${system}<div class="sp-panels">${panel('exp')}${head('rocket', 'Нислэгийн тэмдэглэл', 'Ажлын туршлага · нислэгийн түүх')}${history}${logHtml}</article>`
             + `${panel('skills')}${head('satellite', 'Бортын системүүд', 'Ур чадвар')}${Object.entries(data.workSkills || {}).map(([k, v]) => `<div class="sp-row"><b>${esc(k)}</b><div class="sp-tags">${tags(v)}</div></div>`).join('')}<div class="sp-row"><b>languages</b><div class="sp-tags">${tags(data.programmingLanguages)}</div></div></article>`
             + `${panel('proj')}${head('planet', 'Нээсэн гарагууд', 'Төслүүд')}<div class="sp-projects">${(data.projects || []).map((p, i) => `<a class="sp-project" href="${esc(p.url)}" target="_blank" rel="noopener"><span class="sp-project-ic" style="--h:${PROJECT_BADGES[i % PROJECT_BADGES.length][1]}">${icon(PROJECT_BADGES[i % PROJECT_BADGES.length][0])}</span><div><b>${esc(p.name)}</b><p>${esc(p.description)}</p><div class="sp-tags">${tags(p.technologies)}</div></div></a>`).join('')}</div></article>`
             + `${panel('edu')}${head('telescope', 'Сургалтын ажиглалтын төв', 'Боловсрол · Сертификат')}<ul class="sp-list">${(data.education || []).map(e => `<li><b>${esc(e.field)}</b><em>${esc(e.level)} · ${esc(e.date)}</em><p>${esc(e.institution)}</p></li>`).join('')}${(data.certifications || []).map(c => `<li><b>${esc(c.name)}</b><em>${esc(c.issuer)} · ${esc(c.date)}</em></li>`).join('')}</ul></article>`
@@ -1448,7 +1482,7 @@
                     return;
                 }
                 const set = MOON_SETS[b.el.dataset.panel] || [], z = zoom[b.i], cols = MOON_COLORS[b.el.dataset.panel] || ['#cfd2d8'];
-                const shown = z > .05 ? Math.min(set.length, 8) : b.kind === 'earth' ? 1 : b.kind === 'jupiter' ? 2 : b.kind === 'saturn' ? 1 : 0;
+                const shown = z > .05 ? Math.min(set.length, 6) : b.kind === 'earth' ? 1 : b.kind === 'jupiter' ? 2 : b.kind === 'saturn' ? 1 : 0;
                 const moons = [];
                 for (let j = 0; j < shown; j++) {
                     const mr = b.pr * (1.7 + z * .5) + (b.kind === 'saturn' ? b.pr * 1.1 : 0) + j * (5 + z * 22), ma = time * (.45 / (1 + j * .3)) + j * 2.1 + b.i;
@@ -1568,5 +1602,5 @@
     }
 
     window.ProfileTemplates = window.ProfileTemplates || {};
-    window.ProfileTemplates.space = { render, figureEight, accelerations, step, energy, viewProject, lensImage, beamAngles, meetsAtDetector, beamSpeed, profileHtml };
+    window.ProfileTemplates.space = { render, careerLog, formatMonths, figureEight, accelerations, step, energy, viewProject, lensImage, beamAngles, meetsAtDetector, beamSpeed, profileHtml };
 }());

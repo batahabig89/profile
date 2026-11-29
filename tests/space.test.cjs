@@ -75,3 +75,14 @@ test('3D: bodies off the plane pull each other in z, and the camera projects dep
     const flat = api.figureEight(); for (let i = 0; i < 500; i++) api.step(flat, .002, null);
     assert(flat.every(p => p.z === 0), 'the figure-eight stays in its plane');
 });
+
+test('career becomes a numbered flight log with durations, current mission still flying', () => {
+    const log = api.careerLog([{ company: 'B', role: 'r2', duration: { start: '2025-9', end: 'Present' } }, { company: 'A', role: 'r1', duration: { start: '2010-9', end: '2011-9' } }, { company: 'X', duration: {} }], new Date(2026, 10, 29));
+    assert.equal(log.length, 2);
+    assert.deepEqual(log.map(x => x.code), ['МИСС-01', 'МИСС-02']);
+    assert.equal(log[0].company, 'A'); assert.equal(log[0].months, 12); assert.equal(log[0].present, false);
+    assert.equal(log[1].present, true); assert.equal(log[1].months, 14);
+    assert.equal(api.formatMonths(14), '1 жил 2 сар'); assert.equal(api.formatMonths(24), '2 жил'); assert.equal(api.formatMonths(0), '1 сар');
+    const html = api.profileHtml({ personalInfo: { nickname: 'Bataha', title: 'Engineer | X' }, experience: [{ company: 'Golomt Bank', role: 'Senior', duration: { start: '2025-9', end: 'Present' } }] });
+    assert.match(html, /НИСГЭГЧИЙН МЭДЭЭЛЭЛ/); assert.match(html, /BATAHA-1/); assert.match(html, /Нисэж буй · Golomt Bank/); assert.match(html, /Нислэгийн тэмдэглэл/);
+});

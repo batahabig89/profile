@@ -144,3 +144,45 @@ html[data-template="space"] body{margin:0;background:#02040b;color:#dfe6ff;font-
 .sp-system{height:clamp(500px,46vw,640px)}
 @media(max-width:900px){.sp-system{height:520px}}
 @media(max-width:640px){.sp-system{height:500px}}
+
+/* v8: pilot dossier, flight history strip and flight log */
+.sp-pilot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:start;margin-bottom:24px;padding:22px;border:1px solid rgba(150,160,240,.3);border-radius:20px;background:linear-gradient(135deg,rgba(18,24,60,.82),rgba(8,12,34,.72));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);position:relative;overflow:hidden}
+.sp-pilot::before{content:'';position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#c79bff,#7fd4ff,#ffc14d)}
+.sp-pilot-badge{display:grid;justify-items:center;gap:10px}
+.sp-pilot-id{font:600 9px ui-monospace,monospace;letter-spacing:1.5px;color:#9fb0e6;background:rgba(10,14,40,.8);border:1px solid #2f3a72;padding:4px 8px;border-radius:8px}
+.sp-pilot-main h2{margin:6px 0 2px}
+.sp-pilot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:14px 0 6px}
+.sp-pilot-grid div{border-left:2px solid rgba(199,155,255,.45);padding-left:9px;min-width:0}
+.sp-pilot-grid dt{font:600 9px ui-monospace,monospace;letter-spacing:1.5px;text-transform:uppercase;color:#8592c6}
+.sp-pilot-grid dd{margin:2px 0 0;font-size:12px;color:#eef0ff;overflow-wrap:anywhere}
+.sp-pilot-grid dd.sp-live{color:#7dffb0}
+.sp-pilot-side{display:grid;gap:12px;justify-items:end}
+.sp-patches{display:flex;gap:6px}
+.sp-patches span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:radial-gradient(circle at 35% 30%,hsl(var(--h) 80% 65%),hsl(var(--h) 60% 25%));box-shadow:0 0 0 2px rgba(255,255,255,.2),0 0 0 4px hsl(var(--h) 60% 35% / .6)}
+.sp-patches .sp-ic{width:16px;height:16px}
+.sp-barcode{display:grid;justify-items:end;gap:3px}
+.sp-barcode i{display:block;width:150px;height:28px;background:repeating-linear-gradient(90deg,#e8ecff 0 2px,transparent 2px 4px,#e8ecff 4px 5px,transparent 5px 8px,#e8ecff 8px 11px,transparent 11px 12px);opacity:.85}
+.sp-barcode span{font:600 9px ui-monospace,monospace;letter-spacing:2px;color:#9fb0e6}
+.sp-panel h4{font:600 10px ui-monospace,monospace;letter-spacing:2px;text-transform:uppercase;color:#7fd4ff;margin:14px 0 8px}
+.sp-history{margin-bottom:6px}
+.sp-flightpath{position:relative;height:34px;border-radius:8px;background:repeating-linear-gradient(90deg,rgba(120,140,230,.12) 0 1px,transparent 1px 40px),rgba(8,12,34,.7);border:1px solid rgba(120,140,230,.25);overflow:hidden}
+.sp-seg{position:absolute;top:6px;bottom:6px;border-radius:5px;background:linear-gradient(90deg,hsl(var(--h) 75% 58%),hsl(var(--h) 70% 42%));box-shadow:0 0 10px hsl(var(--h) 80% 55% / .45);display:flex;align-items:center;overflow:hidden}
+.sp-seg b{font:600 9px ui-monospace,monospace;color:#fff;white-space:nowrap;padding:0 5px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.sp-seg.sp-live{animation:sp-live 1.6s ease-in-out infinite}
+@keyframes sp-live{50%{box-shadow:0 0 18px hsl(var(--h) 90% 65% / .9)}}
+.sp-years{position:relative;height:16px;margin-top:3px}
+.sp-years span{position:absolute;transform:translateX(-50%);font:9px ui-monospace,monospace;color:#8592c6}
+.sp-years span:first-child{transform:none}
+.sp-log{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:460px;overflow:auto;padding-right:4px}
+.sp-log li{border:1px solid rgba(120,140,230,.22);border-radius:12px;padding:10px 12px;background:rgba(8,12,34,.55)}
+.sp-log li.sp-live{border-color:rgba(125,255,176,.55);box-shadow:0 0 16px rgba(125,255,176,.15)}
+.sp-log-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.sp-log-code{font:700 10px ui-monospace,monospace;letter-spacing:1.5px;color:#ffc14d}
+.sp-log-status{font:600 9px ui-monospace,monospace;color:#9fb0e6}.sp-log li.sp-live .sp-log-status{color:#7dffb0}
+.sp-log b{display:block;color:#f1f3ff;font-size:13px}
+.sp-log em{display:flex;align-items:center;gap:5px;font-style:normal;color:#a7b2e0;font-size:12px;margin-top:2px}.sp-log em .sp-ic{width:12px;height:12px;color:#7fd4ff}
+.sp-log-when{display:block;font:10px ui-monospace,monospace;color:#8592c6;margin-top:3px}
+.sp-log p{margin:5px 0 0;color:#9aa5d4;font-size:11px;line-height:1.6}
+@media(prefers-reduced-motion:reduce){.sp-seg.sp-live{animation:none}}
+@media(max-width:900px){.sp-pilot{grid-template-columns:auto minmax(0,1fr)}.sp-pilot-side{grid-column:1/-1;justify-items:start;grid-template-columns:auto auto;align-items:center}}
+@media(max-width:640px){.sp-pilot{grid-template-columns:1fr;padding:16px}.sp-pilot-badge{justify-items:start;grid-template-columns:auto auto;align-items:center}.sp-pilot-grid{grid-template-columns:1fr}.sp-pilot-side{grid-template-columns:1fr}.sp-barcode{justify-items:start}}
