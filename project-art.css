@@ -1,0 +1,70 @@
+/* Ажилласан газар бүрийн төслийн хөдөлгөөнт дүрслэл (project-art.js) — бүх template хамтдаа ашиглана */
+.pa { position: relative; height: 96px; max-width: 220px; margin-top: 8px; border-radius: 12px; overflow: hidden;
+  background: #0b1526; border: 1px solid rgba(56, 189, 248, 0.25); }
+.pa svg, .pa canvas { width: 100%; height: 100%; display: block; }
+.pa canvas { cursor: grab; touch-action: pan-y; }
+.pa.pa-sm { height: 64px; max-width: 160px; margin: 6px auto 0; }
+.pa canvas:active { cursor: grabbing; }
+
+/* ТВ цамхаг */
+.pa-tower .l { fill: var(--c); transform-box: fill-box; transform-origin: center; animation: pa-twinkle 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.23s); filter: drop-shadow(0 0 2px var(--c)); }
+.pa-tower .w { animation: pa-twinkle 3s ease-in-out infinite; animation-delay: calc(var(--i) * -0.4s); }
+.pa-tower .halo { fill: rgba(251, 191, 36, 0.25); animation: pa-halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.pa-tower .beacon { fill: #fb7185; animation: pa-twinkle 1s ease-in-out infinite; filter: drop-shadow(0 0 2px #fb7185); }
+@keyframes pa-twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.35); } }
+@keyframes pa-halo { 0%, 100% { opacity: 0.15; transform: scale(0.8); } 50% { opacity: 0.5; transform: scale(1.1); } }
+
+/* Robocon робот */
+.pa-walle .bot { transform-box: fill-box; transform-origin: center; animation: pa-walle 7s ease-in-out infinite; }
+.pa-walle .track { stroke-dasharray: 3 2; animation: pa-roll 0.45s linear infinite; }
+.pa-walle .eyes { transform-box: fill-box; transform-origin: center; animation: pa-blink 3.6s infinite; }
+.pa-walle .arm { transform-box: fill-box; transform-origin: right center; animation: pa-wave 1.2s ease-in-out infinite alternate; }
+.pa-walle .arm.b { transform-origin: left center; animation-delay: -0.6s; }
+@keyframes pa-walle { 0% { transform: translateX(0) scaleX(1); } 44% { transform: translateX(58px) scaleX(1); } 50% { transform: translateX(58px) scaleX(-1); } 94% { transform: translateX(0) scaleX(-1); } 100% { transform: translateX(0) scaleX(1); } }
+@keyframes pa-roll { to { stroke-dashoffset: -5; } }
+@keyframes pa-blink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.1); } }
+@keyframes pa-wave { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+
+/* Хотын гэрэлтүүлэг */
+.pa-lamps .bulb { fill: #fbbf24; filter: drop-shadow(0 0 3px #fbbf24); }
+.pa-lamps .cone { fill: rgba(251, 191, 36, 0.14); }
+.pa-lamps .late .bulb, .pa-lamps .late .cone { animation: pa-lightup 6s ease-in-out infinite; animation-delay: calc(var(--d) * 1s); opacity: 0; }
+@keyframes pa-lightup { 0%, 20% { opacity: 0; } 35%, 80% { opacity: 1; } 95%, 100% { opacity: 0; } }
+
+/* Ухаалаг гарц */
+.pa-gate .arm { transform-box: view-box; transform-origin: 37px 39.5px; animation: pa-gate 6s ease-in-out infinite; }
+.pa-gate .car { animation: pa-car 6s ease-in-out infinite; }
+.pa-gate .sig { fill: #fb7185; animation: pa-sig 6s ease-in-out infinite; }
+@keyframes pa-gate { 0%, 18% { transform: rotate(0); } 30%, 70% { transform: rotate(-72deg); } 82%, 100% { transform: rotate(0); } }
+@keyframes pa-car { 0%, 22% { transform: translateX(0); } 34% { transform: translateX(52px); } 60% { transform: translateX(156px); } 60.01%, 100% { transform: translateX(0); } }
+@keyframes pa-sig { 0%, 28% { fill: #fb7185; } 32%, 70% { fill: #4ec9b0; } 76%, 100% { fill: #fb7185; } }
+
+/* UB Card карт уншигч: карт ойртож уншигдана → ₮500 ✓, ногоон гэрэл */
+.pa-validator .card { animation: pa-tap 4s ease-in-out infinite; }
+.pa-validator .wave { opacity: 0; animation: pa-nfc 4s ease-in-out infinite; }
+.pa-validator .ok { opacity: 0; animation: pa-ok 4s ease-in-out infinite; }
+.pa-validator .idle { animation: pa-idle 4s ease-in-out infinite; }
+.pa-validator .led { fill: #334155; animation: pa-led 4s ease-in-out infinite; }
+@keyframes pa-tap { 0%, 15% { transform: translate(0, 0) rotate(0); } 35%, 55% { transform: translate(-38px, 6px) rotate(-6deg); } 75%, 100% { transform: translate(0, 0) rotate(0); } }
+@keyframes pa-nfc { 0%, 30% { opacity: 0; transform: translateX(-32px); } 38%, 52% { opacity: 1; transform: translateX(-32px); } 58%, 100% { opacity: 0; transform: translateX(-32px); } }
+@keyframes pa-ok { 0%, 40% { opacity: 0; } 45%, 80% { opacity: 1; } 88%, 100% { opacity: 0; } }
+@keyframes pa-idle { 0%, 40% { opacity: 1; } 45%, 80% { opacity: 0; } 88%, 100% { opacity: 1; } }
+@keyframes pa-led { 0%, 40% { fill: #334155; } 45%, 80% { fill: #4ade80; filter: drop-shadow(0 0 3px #4ade80); } 88%, 100% { fill: #334155; } }
+
+/* Киоск + тест автоматжуулалт */
+.pa-kiosk .tc { opacity: 0.25; animation: pa-test 5s steps(1) infinite; animation-delay: calc(var(--i) * 0.6s); }
+.pa-kiosk .cursor { animation: pa-cursor 5s ease-in-out infinite; }
+.pa-kiosk .slot { animation: pa-slot 5s ease-in-out infinite; }
+.pa-kiosk .ci { transform-box: fill-box; transform-origin: center; animation: pa-spin 1.6s linear infinite; }
+@keyframes pa-test { 0% { opacity: 0.25; } 12%, 90% { opacity: 1; } 100% { opacity: 0.25; } }
+@keyframes pa-cursor { 0% { transform: translate(60px, 20px); } 25% { transform: translate(58px, 18px); } 50% { transform: translate(64px, 34px); } 75% { transform: translate(52px, 50px); } 100% { transform: translate(60px, 20px); } }
+@keyframes pa-slot { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(16px); } }
+@keyframes pa-spin { to { transform: rotate(360deg); } }
+
+/* Төрийн цахим маягт */
+.pa-forms .fill { transform-box: fill-box; transform-origin: left center; animation: pa-fill 6s ease-in-out infinite; animation-delay: calc(var(--i) * 0.5s); }
+.pa-forms .stamp { opacity: 0; transform-box: fill-box; transform-origin: center; animation: pa-stamp 6s ease-in-out infinite; }
+@keyframes pa-fill { 0% { transform: scaleX(0); } 25%, 90% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes pa-stamp { 0%, 55% { opacity: 0; transform: scale(1.6); } 62%, 90% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .pa * { animation: none !important; } }

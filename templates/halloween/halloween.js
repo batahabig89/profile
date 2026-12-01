@@ -680,6 +680,7 @@
                 '<p class="hw-pc-date">' + esc(d.start) + ' — ' + esc(d.end) + '</p>' +
                 (exp.type ? '<p class="hw-pc-type">' + esc(exp.type) + '</p>' : '') +
                 '<p class="hw-pc-desc">' + esc((exp.description || []).join(' ')) + '</p>' +
+                (window.ProjectArt ? window.ProjectArt.html(window.ProjectArt.forCompany(data, exp.company), 'pa-sm') : '') +
                 '</div>' +
                 '<div class="hw-pc-corner hw-pc-bottom" aria-hidden="true">' + corner + '</div>' +
                 '</article>'

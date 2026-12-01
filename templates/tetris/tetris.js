@@ -564,6 +564,8 @@
         var yrs = Math.floor(months / 12), mo = months % 12;
         return (yrs ? yrs + 'y ' : '') + (mo ? mo + 'm' : '').trim();
     }
+    // period of a job: "2022–2024", "2025–NOW" (instead of LV 08)
+    function yearSpan(d, live) { var a = String((d && d.start) || '').slice(0, 4), b = live ? 'NOW' : String((d && d.end) || '').slice(0, 4); return !b || b === a ? a : a + '–' + b; }
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
     function spanText(start, end) {
         var months = monthsBetween(start, end);
@@ -704,9 +706,9 @@
             var live = /present/i.test(String(d.end));
             return '<button type="button" class="tx-band' + (live ? ' tx-band-now' : '') + '" id="tx-exp-' + i + '" data-job="' + i + '"' +
                 ' style="--c:' + COLORS[pieceFor(i)] + ';--rows:' + rows + ';--i:' + (jobs.length - 1 - i) + ';--gap:' + (6 + (i * 5) % 6) + '"' +
-                ' aria-label="Level ' + (jobs.length - i) + ': ' + esc(e.company) + '">' +
+                ' aria-label="' + esc(e.company) + ', ' + esc(yearSpan(d, live)) + '">' +
                 (startY ? '<span class="tx-band-year">' + startY.y + '</span>' : '') +
-                '<span class="tx-band-label"><small>LV ' + pad2(jobs.length - i) + '</small><b>' + esc(e.company) + '</b></span>' +
+                '<span class="tx-band-label"><small>' + esc(yearSpan(d, live)) + '</small><b>' + esc(e.company) + '</b></span>' +
                 '<span class="tx-band-dur">' + (monthsText(months) || '???') + '</span>' +
             '</button>';
         }).join('');
@@ -2713,7 +2715,7 @@
             var blocks = months ? Math.min(48, Math.ceil(months / 3)) : 0, meter = '';
             for (var k = 0; k < blocks; k++) meter += '<i style="--d:' + (k * 25) + 'ms"></i>';
             return '<div class="tx-lvl-in">' +
-                '<div class="tx-lvl-top"><span>LEVEL ' + pad2(n - i) + ' / ' + pad2(n) + '</span>' +
+                '<div class="tx-lvl-top"><span>' + esc(yearSpan(d, live)) + (monthsText(months) ? ' · ' + monthsText(months) : '') + '</span>' +
                     (live ? '<span class="tx-lvl-live">● NOW PLAYING</span>' : '<span class="tx-lvl-clear">✓ CLEARED</span>') + '</div>' +
                 '<h3>' + esc(e.company) + '</h3>' +
                 '<p class="tx-lvl-role">' + esc(e.role) + (e.type ? ' <span>' + esc(e.type) + '</span>' : '') + '</p>' +
@@ -2722,6 +2724,7 @@
                 '<p class="tx-meter-cap">' + (monthsText(months) ? 'TIME ON LEVEL ' + monthsText(months) + ' · 1 block = 3 months' : 'Time on level unknown') + '</p>' +
                 ((e.description || []).length ? '<p class="tx-lvl-qh">QUESTS</p><ul class="tx-lvl-quests">' +
                     e.description.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '') +
+                (window.ProjectArt ? window.ProjectArt.html(window.ProjectArt.forCompany(null, e.company)) : '') +
                 '<div class="tx-lvl-nav">' +
                     '<button type="button" data-step="1"' + (i >= n - 1 ? ' disabled' : '') + '>◀ OLDER</button>' +
                     '<button type="button" data-step="-1"' + (i <= 0 ? ' disabled' : '') + '>NEWER ▶</button>' +
@@ -2741,6 +2744,7 @@
             });
             panel.style.setProperty('--c', band ? band.style.getPropertyValue('--c') : '#2de2e6');
             panel.innerHTML = panelHtml(i);
+            if (window.ProjectArt) window.ProjectArt.mount(panel);
             if (narrow.matches && band) band.after(panel);
             else if (panel.parentNode !== main) main.appendChild(panel);
             if (fromUser && narrow.matches) panel.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });

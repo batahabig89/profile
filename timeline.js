@@ -117,17 +117,18 @@
         const projects = x.projects || (j.description.length ? [j.description.join(' · ')] : []);
         const now = /present|одоо/i.test(j.end);
         const yrs = j.start === j.end ? fmtYm(j.start) : `${fmtYm(j.start)} – ${fmtYm(j.end)}`;
-        const hasArt = !!(x.art && ART[x.art]);
+        const PA = window.ProjectArt, shared = !!(x.art && PA && PA.NAMES.includes(x.art)), hasArt = shared || !!(x.art && ART[x.art]);
         return `<div class="job${now ? ' now' : ''}${j.extra ? ' extra' : ''}"><div class="card${hasArt ? ' has-art' : ''}">
           <div class="yrs">${yrs}</div>
           <h4>${esc(j.company)}</h4>
           <div class="role">${esc(x.role || j.role)}</div>
           ${projects.length ? `<ul class="pj">${projects.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
           ${x.badges && x.badges.length ? `<div class="badges">${x.badges.map((b) => `<span class="chip ${esc(b.tone || 'slate')}">${esc(b.text)}</span>`).join('')}</div>` : ''}
-          ${hasArt ? `<div class="art art-${x.art}">${ART[x.art]()}</div>` : ''}
+          ${shared ? PA.html(x.art, `art art-${x.art}`) : hasArt ? `<div class="art art-${x.art}">${ART[x.art]()}</div>` : ''}
         </div></div>`;
       })
       .join('');
+    if (window.ProjectArt) window.ProjectArt.mount(host);   // 3D canvases (humanoid robot)
     return list.length;
   }
 

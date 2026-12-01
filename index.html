@@ -14,8 +14,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
     <title id="pageTitle">Loading...</title>
-    <link rel="stylesheet" href="styles.css?v=166">
-    <link rel="stylesheet" href="timeline.css?v=166">
+    <link rel="stylesheet" href="styles.css?v=173">
+    <link rel="stylesheet" href="timeline.css?v=173">
+    <link rel="stylesheet" href="project-art.css?v=173">
 </head>
 <body>
     <div class="container">
@@ -27,8 +28,15 @@
             <div class="loading">Loading profile...</div>
         </div>
 
-        <!-- C++ playground (Code Editor template only) -->
-        <aside class="cpp-panel" id="cppPanel" aria-label="C++ playground"></aside>
+        <!-- right column (Code Editor template only): the profile algorithm (flowchart) and the C++ playground, as tabs -->
+        <div class="code-side" id="codeSide" data-side="flow">
+            <div class="code-side-tabs" role="tablist" aria-label="Right column">
+                <button type="button" role="tab" data-side-tab="flow" aria-selected="true">◇ Алгоритм</button>
+                <button type="button" role="tab" data-side-tab="cpp" aria-selected="false">▶ C++ код</button>
+            </div>
+            <aside class="flow-col" id="flowCol" aria-label="Profile flowchart"></aside>
+            <aside class="cpp-panel" id="cppPanel" aria-label="C++ playground"></aside>
+        </div>
     </div>
     
     <footer class="page-footer">
@@ -71,10 +79,11 @@
         </div>
     </div>
 
-    <script src="timeline.js?v=166"></script>
-    <script src="cpp-editor.js?v=166"></script>
-    <script src="flow-diagram.js?v=166"></script>
-    <script src="robot-laser.js?v=166"></script>
-    <script src="script.js?v=166"></script>
+    <script src="project-art.js?v=173"></script>
+    <script src="timeline.js?v=173"></script>
+    <script src="cpp-editor.js?v=173"></script>
+    <script src="flow-diagram.js?v=173"></script>
+    <script src="robot-laser.js?v=173"></script>
+    <script src="script.js?v=173"></script>
 </body>
 </html>

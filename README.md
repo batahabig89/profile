@@ -57,7 +57,7 @@ profile_page/
 
 Pick a template with the switcher at the bottom of the page (the choice is remembered),
 or link to one directly with `?template=new-year` / `?template=code` / `?template=halloween` /
-`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=airplane`. **Space** is the default.
+`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=robot` (`?template=airplane` is hidden from the switcher). **Rubik Cube** is the default.
 Every template renders the same `profile-data.json`.
 
 - **Chess Halloween** (`templates/chess-halloween/`) — a green & white chess board where
@@ -334,9 +334,217 @@ layout, phones the tall one.
 
 Validation: `node --test tests/space.test.cjs`.
 
+## Robot Lab template
+
+Open `index.html?template=robot` or choose **Robot Lab 🤖** in the template switcher.
+The first screen is split: the left two thirds hold the robot simulation and its
+console (log / pseudo-code / prompt / STM32 code), the right third is the profile
+introduction; the rest of the profile (build log, skills, projects, education)
+scrolls below. On narrower screens the console moves under the maze, and on phones
+everything stacks. The three simulations are the maze robot, the Mecanum robot and the
+robot arm (tabs at the top; `#mecanum` / `#arm` open one directly).
+
+**Maze robot** (micromouse rules, cells of 9 cm, robot fits a 5×5 cm square):
+
+- **🎲 Шинэ maze** — random maze (DFS recursive backtracker + extra openings for
+  several routes). Start in a corner with walls on three sides; the goal is the
+  central 2×2 with a single entrance. The seed is shown.
+- **Хэмжээ** — width × height, any whole number from 5 to 20 each way (default 10×10).
+- **Goal** — drag the 2×2 goal block (or tap it, then tap a cell) to move it anywhere
+  except over the start or the cell above it; **Төвд буцаах** puts it back. Moving it
+  rebuilds the walls to the standard goal shape and starts a fresh trial.
+- **Wall rules** (classic micromouse): the goal is an open 2×2 — no wall touches its
+  centre post — with a single entrance; every other post touches at least one wall, so
+  no other open 2×2 exists; every cell is reachable. New mazes never create a second
+  open 2×2, and moving the goal opens the new block, closes its rim except one door,
+  fills the old open area with a random wall and reconnects anything cut off.
+- **Finding the goal** — the robot is never told where a moved goal is. It drives to
+  unvisited cells of 2×2 blocks that could still be the goal (blocks with a sensed inner
+  wall are ruled out) and recognises the goal when all four inner sides of a block are
+  seen open. With the goal in the centre it heads there by the rules and confirms it
+  the same way.
+- **① Судлах · замаа санах** — search run: the robot senses front/left/right walls,
+  stores them in memory and steps toward the lowest flood-fill value (unknown walls
+  are assumed open). After reaching the goal it keeps searching wherever a shortcut
+  could still exist: it compares the best route through known walls with the best
+  route assuming unknown walls are open, and visits the nearest unexplored cell on
+  that optimistic route. When the two are equal, further search is unnecessary
+  (unexplored cells are skipped) and it returns to start along known corridors.
+- **② Богино зам** — Dijkstra over (cell, heading) with straight-run acceleration and
+  turn costs, compared with plain BFS (fewest cells); it reports whether the route is
+  proven shortest against unexplored cells.
+- **③ Хурдан гүйлт** — speed run along that route with SAFE or FAST motion profiles.
+- **▶ Эхлүүлэх · 3 оролдлого** — the full programme: search, then a second search (or
+  a SAFE run when the route is already proven), then a FAST run. Each attempt is timed
+  from leaving start to entering the goal; the total maze time is shown too.
+- The console shows every step as a timestamped **log**, as the **pseudo-code** of the
+  running algorithm with the current lines highlighted, or as a **prompt**-style stream
+  (SYSTEM / SENSOR / MEMORY / PLAN / INSTRUCTION / RESULT).
+- **STM32 · C** tab: copyable demo firmware for an STM32F411 (HAL / CubeMX) shown in
+  an editor view with line numbers and syntax colours — `main.c` (state machine and
+  attempt timing), `timer.c` (TIM6 1 kHz loop, DWT microseconds, run stopwatch),
+  `motor.c` (TB6612FNG PWM, encoders, speed PID), `sensors.c` (IR walls via ADC),
+  `gyro.c` (MPU-6050 yaw rate / acceleration), `motion.c` (trapezoidal profile, gyro
+  heading hold and turns, slip limit), `maze.c` (flood fill and known shortest path).
+  Copy one file or all; ⤢ expands the editor.
+- Playback speed 1×–10×, pause, and toggles for real walls and flood values.
+
+Validation: `node --test tests/robot.test.cjs`.
+
+**Mecanum robot** (second tab, `templates/robot/mecanum.js`, loaded the first time the tab
+is opened; `#mecanum` in the URL opens it directly):
+
+- **Robot** (🤖 group at the top) — ■ square base with four mecanum wheels (X
+  configuration) or ▲ equilateral triangle with three omni wheels (kiwi drive).
+  **Тэнхлэгийн өргөн** is the distance between the wheels (20–100 cm), **Дугуйн
+  диаметр** the wheel diameter (5–20 cm); slider or number box. Wheels are drawn as
+  cylinders with rollers — 45° rollers for mecanum, cross rollers for omni — outside
+  the chassis, and they spin with the motors. Motors are limited to
+  250 rpm and 25 rad/s² per wheel; inverse kinematics drive the wheels and forward
+  kinematics (least squares) give the motion actually achieved.
+- **Field** up to 10 × 10 m with draggable objects (double-click or R rotates, Delete
+  removes): bridge 4 × 1 m (1 m ramp up to 40 cm, 2 m flat, 1 m down — its sides are
+  drop edges), Ø30 cm pillars, 2 m × 10 cm walls (up to 10), and ⚑ checkpoints 1–5 —
+  the route is bent to pass exactly through them in number order and the robot drives
+  through without stopping (logged as it passes).
+- **Route** — ✏ draw it with the mouse from start to goal; set the total time, the start
+  heading and the goal heading. The robot picks the cruise speed that fits the time;
+  when the time is too short it is not rushed — the time is stretched (and the ⏱ box
+  updated) so it runs at about 70 % of v_max. It follows the line with pure pursuit and
+  only stops at the goal, facing the goal heading.
+- **View** — the 3D view fills the canvas area by default (robot with its wheels, lidar
+  and 70 cm ToF mast; bridge, pillars and walls at their real heights; metre ticks and
+  the field size along the edges). Drag empty ground to orbit, wheel or ＋/－ to zoom,
+  ⌖ to follow the robot, ⟲ to reset. **3D + План** shows the plan next to it.
+- **🗺 Mapping · План засах** (or the console's Mapping tab) opens the top-down 2D plan in
+  a large window for editing: draw the route, add / move / delete objects, set angles
+  with the knobs, optionally over the lidar occupancy grid and ToF edges. Wheel or
+  ＋/－/⤢ Бүтэн to zoom, drag empty ground to pan, ✕ or Esc to close; the 3D view
+  behind it updates live.
+- **◯ Round object** (Ø50 cm, 40 cm high) — drag it anywhere; sensors, mapping and the
+  safety layer see it. **⭕** is a switch on the object (toolbar, or the buttons when it
+  is selected): on, the route gets exactly one 360° loop round it, spliced in where the
+  route passes closest and rejoining the route afterwards; off (⭕ again or ✕), the route
+  is straight again. The drawn route itself is never replaced, so it stays editable and
+  the loop follows when the object or the route moves. Radius = 25 cm + robot + 15 cm;
+  ⭕ picks the side that leaves most directly, ⟲ / ⟳ force a direction.
+- **Route editing** — the drawn route is simplified to a few bend points (squares): drag
+  one to reshape the path, grab the line anywhere to add a new bend point there, and
+  double-click a point to remove it; the green square is the start, the flag the goal.
+- **Heading while driving** — the robot faces the direction of travel; while orbiting it
+  keeps its front on the object; on a bridge it drives straight along the deck (never
+  crosswise); over the last 0.6 m before the goal it turns smoothly to the goal heading
+  and then holds the point while it settles.
+- **Toolbar** — two compact rows of icon buttons with tooltips: robot (■ / ▲, ↔ axle
+  width, ⌀ wheel diameter), task (▭ field size, ⏱ time, 🟢 start and 🏁 goal heading),
+  control (✏️ draw, ▶ run, 🎮 test, ⏹ stop), add objects (🌉 ⬤ ▬ ⚑) and options (🛡
+  safety, 📡 sensor rays, ⏩ speed). View controls (🗺 mapping, 3D, ◫ split, ⌖ follow,
+  ＋ － ⟲) float over the 3D view so the field gets the space.
+- **Editing** — click to select, drag to move (grab areas are measured in screen pixels,
+  the item under the pointer is outlined and the coordinates are shown while dragging).
+  A selected waypoint, the robot, the goal, a wall or the bridge shows a ring with a ●
+  knob: drag it around to set the heading / rotation (15° steps, Shift for 1°).
+- **Test mode** — on-screen joystick and buttons (forward/back, strafe left/right,
+  rotate in place) or W/S, A/D, Q/E.
+- **Sensors** — 360° lidar (120 rays, 20 cm high), IR on four sides, front/back
+  ultrasonic cones, and a ToF on a 70 cm mast at the front pointing 45° down (0.99 m on
+  a flat floor); a sudden jump in its range marks an edge, a ramp changes it smoothly.
+- **Ramp pose** — the chassis lies on its wheels: a plane through the ground height under every
+  wheel (lifted so none sinks in) gives height, pitch and roll, so with the front axle on the
+  ramp and the rear on the floor the robot tilts along the slope.
+- **Wheel close-up** — a collapsible panel above the profile (in the 3D view's corner when the
+  simulation runs on its own): the robot from above with each wheel's turning
+  (green forward / red back, rpm), the 45° push of the Mecanum rollers and the resulting motion
+  in plain words (forward, sideways, diagonal, turning on the spot).
+- **Safety** (toggle) — every obstacle in reach limits the speed towards it to what the
+  wheels can still brake, so the robot slows and slides along instead of hitting; the
+  ToF edge blocks forward motion. With safety off it can bump into things or drive off
+  the bridge.
+- **Console** — log (events + 2 Hz telemetry: pose, height, pitch, body velocity, rpm
+  and angular acceleration of every wheel), pseudo-code (route, safety, kinematics,
+  mapping, joystick), Mapping (10 cm occupancy grid from the lidar, ToF edges) and
+  copyable STM32F407 firmware: 4 motors with encoders and PID, mecanum/omni kinematics,
+  IR / ultrasonic / VL53L1X ToF, RPLIDAR A1, joystick + buttons, safety and path
+  following.
+
+Validation: `node --test tests/mecanum.test.cjs`.
+
+**Robot arm** (third tab, `templates/robot/arm.js`, `#arm` opens it directly) — a KUKA-style
+arm that writes notes on a sheet of paper, in 3D and in a separate 2D view:
+
+- **Axes** 3 (base, shoulder, elbow), 4 (+ wrist, keeps the pen vertical) or 5 (+ wrist
+  roll, sets the pen along each stroke). Link lengths L1…L4 are editable (40–500 mm); the
+  default follows a KUKA KR arm — A1 height : upper arm : forearm : wrist ≈ 0.71 : 1 : 0.92 :
+  0.16 plus a 70 mm pen holder. 🔗 keeps that ratio when one length changes, **K** restores it.
+- **Paper** A4 or A3, portrait or landscape (⤾), placed in front of the robot inside its
+  reach; the reach circle is drawn on the table and a warning says how much longer the
+  links must be when the far corner is out of reach.
+- **Script** — **Mongolian script** (default, Noto Sans Mongolian): vertical columns, top to
+  bottom, columns left to right; Cyrillic typed into it is transliterated letter by letter
+  (approximate — type in Mongolian script for the exact spelling). **Кир** switches to
+  Cyrillic cursive (Bad Script, with Ө/Ү).
+- **Writing order** — each column/line is rendered to a bitmap and thinned (Zhang–Suen).
+  Every connected part of a word becomes **one continuous pen stroke**: a tree from its
+  first point, walked depth-first so the teeth/hooks are drawn out and back (as a hand
+  does) and the branch that goes furthest is drawn last. Small separate parts (dots,
+  accents) are drawn right after the letter they belong to — a letter is never left half
+  done and finished after the word.
+- **Motion planning** — every stroke and pen-up hop is resampled at 0.25 mm; the speed
+  profile is limited by the path curvature (v²κ ≤ a), by each joint's speed and
+  acceleration through the IK, then forward/backward acceleration passes and a
+  min-filter + box-filter give a jerk-limited S-curve that starts and stops at rest.
+  Pen-up hops have rounded corners. Pen 40 mm/s, hops 140 mm/s, lift 50 mm/s.
+- **Control (no hobby PWM servos)** — every joint axis has an MT6835 21-bit magnetic
+  absolute encoder. A 1 kHz loop runs computed torque + **LQR** per joint, state
+  [∫e, e, ė]: τ = Ĵ(q)(q̈ref − K·x) + friction + gravity, K from the discrete Riccati
+  equation (Q = diag(ω⁶, ω⁴, ω²), ω = 2π·25 Hz). While holding still it blends to a soft
+  6 Hz design (integral kept in acceleration units, so the switch is bumpless) — no
+  chatter on the last encoder count. The model in the controller is 10 % off on purpose;
+  the following error stays at a few µm. Joints are drives in torque mode (BLDC + FOC +
+  harmonic drive 101:1); ⏹ returns home on a smooth path, 🎚 jog moves joints to slider
+  targets with speed/acceleration limits.
+- **Masses** — links are hollow rectangular aluminium tubes (size scales with L2), mass =
+  section × length × density (ρ editable, 2700 kg/m³ for 6061); motor and pen masses are
+  editable in the **Масс · LQR** tab, which lists every link and motor, the inertia each
+  joint moves, gravity torque at home, peak torque while writing and the weight carried.
+- **Views** — 3D: drag to orbit, wheel / ＋ － to zoom, ⬒ top view, 📐 shows the angle
+  sensors (green arc + reading on every axis), joint torque (orange arc) and link speed
+  arrows (elbow, wrist, pen); ◫ switches 3D + 2D / 3D / 2D. 2D: the sheet from above with
+  the text still to be written (grey), the next hop (dashed), the ink of the real pen tip
+  (blue), 🎯 follows the pen, wheel zoom, drag to pan.
+- **HUD** — progress, pen speed, following error, encoder counts and angles, joint speed
+  ω and torque τ, elbow/wrist/pen speeds.
+- **Console** — log, Масс · LQR, pseudo-code (text → strokes, planner, 1 kHz control,
+  LQR design, IK) and the STM32H743 firmware in tabs: `main.c` (init, sensor check, 1 kHz
+  control interrupt, UART stroke commands), `robot_arm.h`, `kinematics.c`, `dynamics.c`,
+  `lqr.c`, `planner.c`, `mt6835.c` (SPI + CRC8 encoders), `pen_hx711.c` (pen force load
+  cell, ~0.8 N on the paper), `can_drive.c` (CAN-FD torque set-points, SYNC, faults).
+
+Docked panels: in Robot Lab the Mecanum 2D plan, the Mecanum wheel close-up and the Robot arm
+2D sheet sit in the profile column above «Bataha»; each has its own – / ▢ button to collapse or
+expand it (remembered per panel). The console's enlarge/shrink button is bright yellow and the
+start / play buttons (▶ maze run, ▶ route, ▶ write) are green.
+
+Icon buttons in the Mecanum and Robot arm toolbars show a short explanation as soon as
+the pointer (or keyboard focus) is on them.
+
+Validation: `node --test tests/arm.test.cjs`.
+
+## Project art (all templates)
+
+`project-art.js` + `project-art.css` hold one small animation per workplace, chosen by `art`
+in `profile-data.json` (`careerDetails` and `extraExperience`): TV-tower lights (Micromagic),
+Robocon robot (MUST), e-gov form (ITZONE), city lights 60 % → 100 % (CEO), smart gate
+(ITC GOV), microservices (Simple Fintech), a **3D humanoid robot** that waves and can be
+dragged round (Egune), the **UB Card card reader** (a card taps, the screen shows ₮500 ✓),
+and a kiosk with automated tests (Golomt Bank). The Code Editor timeline, Space, Drone,
+Robot Lab, Halloween, Chess, Tetris place them in their own job cards (with the UB Card
+project in the list); other templates get them next to the card that names the company.
+Job numbering (МИСС-0N, MX-0N, «Ангар 0N», v8.0) was removed from Space, Drone and Robot Lab.
+
 ## Drone template
 
-Open `index.html?template=airplane` or choose **Drone 🚁** in the template switcher.
+Hidden from the template switcher; still available at `index.html?template=airplane`.
 The first screen is split: a dependency-free Canvas drone flight over Mongolian
 landscapes (turtle rock, gers, river, desert dunes, volcano) fills two thirds,
 and the profile introduction fills the remaining third. Scrolling down shows work

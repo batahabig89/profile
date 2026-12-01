@@ -97,7 +97,7 @@
             const d = e.duration || {}, s = monthIndex(d.start), present = /present|now|одоо/i.test(String(d.end || '')), en = present ? nowM : monthIndex(d.end);
             return { ...e, start: d.start, end: d.end, s, en: en == null ? s : en, present };
         }).filter(x => x.s != null).sort((a, b) => a.s - b.s);
-        items.forEach((it, i) => { it.months = Math.max(1, it.en - it.s); it.code = `МИСС-${String(i + 1).padStart(2, '0')}`; });
+        items.forEach(it => { it.months = Math.max(1, it.en - it.s); });
         return items;
     }
     function formatMonths(m) { const y = Math.floor(m / 12), mo = m % 12; return [y ? `${y} жил` : '', mo ? `${mo} сар` : ''].filter(Boolean).join(' ') || '1 сар'; }
@@ -120,6 +120,7 @@
             + `</div>`;
         // Pilot dossier: the introduction written as a spacecraft pilot's ID.
         const log = careerLog(exp, new Date()), current = log.filter(x => x.present).pop() || log[log.length - 1];
+        const logAll = window.ProjectArt ? careerLog(window.ProjectArt.mergeExperience(data), new Date()) : log;   // + parallel projects (UB Card) with their art
         const callSign = `${String(name).toUpperCase()}-1`, rank = String(info.title || '').split('|')[0].trim();
         const certs = (data.certifications || []).map(c => c.name).join(' · '), langs = Object.entries(data.spokenLanguages || {}).map(([k, v]) => `${k} (${v})`).join(' · ');
         const field = (dt, dd, cls) => dd ? `<div><dt>${dt}</dt><dd${cls ? ` class="${cls}"` : ''}>${dd}</dd></div>` : '';
@@ -138,10 +139,10 @@
         const minY = log.length ? Math.floor(log[0].s / 12) : new Date().getFullYear(), nowM = new Date().getFullYear() * 12 + new Date().getMonth(), span = Math.max(12, nowM - minY * 12 + 1);
         const ticks = []; for (let y = minY; y * 12 <= nowM; y += Math.max(1, Math.ceil((nowM / 12 - minY) / 6))) ticks.push(y);
         const history = log.length ? `<div class="sp-history"><h4>Нислэгийн түүх</h4><div class="sp-flightpath" role="img" aria-label="Нислэгийн түүх: ${esc(log.map(x => `${x.start}–${x.present ? 'одоо' : x.end} ${x.company}`).join('; '))}">`
-            + log.map((x, k) => `<span class="sp-seg${x.present ? ' sp-live' : ''}" style="left:${((x.s - minY * 12) / span * 100).toFixed(2)}%;width:${Math.max(1.2, x.months / span * 100).toFixed(2)}%;--h:${(k * 47 + 200) % 360}" title="${esc(`${x.code} · ${x.company} · ${formatMonths(x.months)}`)}"><b>${esc(x.company)}</b></span>`).join('')
+            + log.map((x, k) => `<span class="sp-seg${x.present ? ' sp-live' : ''}" style="left:${((x.s - minY * 12) / span * 100).toFixed(2)}%;width:${Math.max(1.2, x.months / span * 100).toFixed(2)}%;--h:${(k * 47 + 200) % 360}" title="${esc(`${x.company} · ${x.role} · ${formatMonths(x.months)}`)}"><b>${esc(x.company)}</b></span>`).join('')
             + `</div><div class="sp-years">${ticks.map(y => `<span style="left:${((y * 12 - minY * 12) / span * 100).toFixed(2)}%">${y}</span>`).join('')}</div></div>` : '';
-        const logHtml = `<h4>Нислэгийн тэмдэглэл</h4><ol class="sp-log">${log.slice().reverse().map(x => `<li class="${x.present ? 'sp-live' : ''}"><div class="sp-log-head"><span class="sp-log-code">${x.code}</span><span class="sp-log-status">${x.present ? '● Нисэж буй' : '✓ Газардсан'}</span></div>`
-            + `<b>${esc(x.role)}</b><em>${icon('satellite')} ${esc(x.company)}${x.type ? ` · ${esc(x.type)}` : ''}</em><span class="sp-log-when">${esc(x.start)} → ${x.present ? 'одоо' : esc(x.end)} · ${formatMonths(x.months)}</span>${(x.description || []).map(t => `<p>${esc(t)}</p>`).join('')}</li>`).join('')}</ol>`;
+        const logHtml = `<h4>Нислэгийн тэмдэглэл</h4><ol class="sp-log">${logAll.slice().reverse().map(x => `<li class="${x.present ? 'sp-live' : ''}"><div class="sp-log-head"><span class="sp-log-code">${esc(x.company)}</span><span class="sp-log-status">${x.present ? '● Нисэж буй' : '✓ Газардсан'}</span></div>`
+            + `<b>${esc(x.role)}</b>${x.type ? `<em>${icon('satellite')} ${esc(x.type)}</em>` : ''}<span class="sp-log-when">${esc(x.start)} → ${x.present ? 'одоо' : esc(x.end)} · ${formatMonths(x.months)}</span>${(x.description || []).map(t => `<p>${esc(t)}</p>`).join('')}${window.ProjectArt ? window.ProjectArt.html(window.ProjectArt.forCompany(data, x.company)) : ''}</li>`).join('')}</ol>`;
         const panel = (id, extra) => `<article class="sp-card sp-panel${id === 'exp' ? ' is-active' : ''}${extra || ''}" role="tabpanel" id="sp-p-${id}" aria-labelledby="sp-t-${id}" data-panel="${id}">`;
         return `<section class="sp-about" aria-label="Профайл"><canvas class="sp-about-bg" aria-hidden="true"></canvas><div class="sp-about-inner">`
             + pilotCard

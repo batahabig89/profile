@@ -371,6 +371,7 @@
                 '<div class="ch-exp-face ch-exp-back">' +
                 '<p class="ch-exp-desc">' + esc((exp.description || []).join(' ')) + '</p>' +
                 '<p class="ch-exp-meta">' + esc(d.start) + ' — ' + esc(d.end) + (exp.type ? '<br>' + esc(exp.type) : '') + '</p>' +
+                (window.ProjectArt ? window.ProjectArt.html(window.ProjectArt.forCompany(data, exp.company), 'pa-sm') : '') +
                 '</div>' +
                 '</div></article>'
             );

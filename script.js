@@ -1,5 +1,5 @@
 /* Keep ?v= in sync with index.html (cache-bust on GitHub Pages) */
-var ASSET_VER = '166';
+var ASSET_VER = '173';
 
 // Selectable page templates. "code" is the built-in editor look; others load their own CSS/JS
 // and register a renderer on window.ProfileTemplates[name].
@@ -49,7 +49,7 @@ var TEMPLATES = {
     }
 };
 // Renamed when the default template changes, so earlier saved choices don't hide the new default
-var TEMPLATE_STORAGE_KEY = 'profileTemplate.v5';
+var TEMPLATE_STORAGE_KEY = 'profileTemplate.v6';
 
 function getSelectedTemplate() {
     let name = new URLSearchParams(location.search).get('template');
@@ -61,7 +61,7 @@ function getSelectedTemplate() {
             /* storage blocked */
         }
     }
-    return TEMPLATES[name] ? name : 'space';
+    return TEMPLATES[name] ? name : 'rubik';
 }
 
 var ACTIVE_TEMPLATE = getSelectedTemplate();
@@ -206,11 +206,30 @@ async function loadProfile() {
     }
 }
 
+// Project animations for every workplace (project-art.js). Templates that place them in their own job cards do so;
+// for the others the art is added to the card that names the company. 3D canvases (humanoid robot) start here.
+function addProjectArt(data, root) {
+    const PA = window.ProjectArt;
+    if (!PA || !root) return;
+    if (!root.querySelector('.pa')) {
+        const leaves = [...root.querySelectorAll('b,strong,em,span,small,h3,h4,h5,h6,p,div,li,a')].filter(n => !n.closest('svg,canvas,button,select,nav,header,.template-switcher') && [...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim()));
+        for (const [company, d] of Object.entries(data.careerDetails || {})) {
+            if (!d || !d.art) continue;
+            const hit = leaves.find(n => n.textContent.includes(company));
+            const card = hit && (hit.closest('li,article,[class*="card"],[class*="job"],[class*="exp"],[class*="quest"],[class*="campaign"]') || hit.parentElement);
+            if (card && !card.querySelector('.pa') && !card.querySelector('[class*="card"] [class*="card"]')) card.insertAdjacentHTML('beforeend', PA.html(d.art, 'pa-auto'));
+        }
+    }
+    PA.mount(root);
+}
+
 async function renderProfile(data) {
     if (ACTIVE_TEMPLATE !== 'code') {
         try {
             await loadTemplateAssets(ACTIVE_TEMPLATE);
+            if (window.ProjectArt) window.ProjectArt.data = data;
             window.ProfileTemplates[ACTIVE_TEMPLATE].render(data, document.getElementById('templateRoot'));
+            addProjectArt(data, document.getElementById('templateRoot'));
             updatePageTitle(data);
             return;
         } catch (error) {
@@ -222,6 +241,7 @@ async function renderProfile(data) {
     renderLeftPanel(data);
     renderRightPanel(data);
     if (typeof window.initCppEditor === 'function') window.initCppEditor(data, document.getElementById('cppPanel'));
+    initCodeSide();
     initNameReveal(document.querySelector('.container'));
     updatePageTitle(data);
 }
@@ -304,6 +324,30 @@ function pvHead(id, comment, title, sub) {
     return `<div class="pv-head" id="${id}"><span class="comment">// ${comment}</span><span class="pv-title">${title}</span>${sub ? `<span class="pv-sub">${sub}</span>` : ''}</div>`;
 }
 
+// Right column of the Code Editor template: «Алгоритм» (profile flowchart) and «C++ playground» share one sticky column.
+function initCodeSide() {
+    const side = document.getElementById('codeSide');
+    if (!side || side.dataset.ready) return;
+    side.dataset.ready = '1';
+    const root = document.documentElement, key = 'codeSideTab';
+    const show = (tab, save = true) => {
+        side.dataset.side = tab;
+        side.querySelectorAll('[data-side-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sideTab === tab)));
+        if (save) { try { localStorage.setItem(key, tab); } catch (e) { /* private mode */ } }
+    };
+    side.querySelector('.code-side-tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-side-tab]');
+        if (!b) return;
+        if (b.dataset.sideTab === 'cpp' && root.classList.contains('cpp-closed')) document.querySelector('.cpp-launcher')?.click();   // reopen a closed playground
+        show(b.dataset.sideTab);
+    });
+    // closing the playground (its ✕) brings the algorithm back
+    new MutationObserver(() => { if (root.classList.contains('cpp-closed') && side.dataset.side === 'cpp') show('flow'); }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch (e) { /* private mode */ }
+    show(saved === 'cpp' && !root.classList.contains('cpp-closed') ? 'cpp' : 'flow', false);
+}
+
 function renderLeftPanel(data) {
     const info = data.personalInfo;
     document.getElementById('leftPanel').innerHTML = `
@@ -327,7 +371,6 @@ function renderLeftPanel(data) {
         <div class="pv-block"><div class="pv-block-title">// languages</div><div class="pv-chips">${pvChips(pvSplit(data.programmingLanguages))}</div></div>
         <div class="pv-block"><div class="pv-block-title">// tools</div><div class="pv-chips">${pvChips(pvSplit(data.tools), 'pv-chip-dim')}</div></div>
         <div class="pv-block"><div class="pv-block-title">// spoken</div><dl class="pv-kv">${Object.entries(data.spokenLanguages || {}).map(([l, lv]) => `<dt>${pvEsc(l)}</dt><dd>${pvEsc(lv)}</dd>`).join('')}</dl></div>
-        <aside class="flow-col" id="flowCol" aria-label="Profile flowchart"></aside>
     `;
 }
 

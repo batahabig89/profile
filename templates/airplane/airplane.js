@@ -195,22 +195,22 @@
             + `<a class="ap-more" href="#ap-exp">↓ Нислэгийн маршрут, төслүүд</a>`;
     }
     function sectionsHtml(data) {
-        const career = careerList(data.experience, new Date()), tags = list => (list || []).map(x => `<span>${esc(String(x).replace(/,\s*$/, ''))}</span>`).join('');
+        const career = careerList(window.ProjectArt ? window.ProjectArt.mergeExperience(data) : data.experience, new Date()), counted = career.filter(e => !e.extra), tags = list => (list || []).map(x => `<span>${esc(String(x).replace(/,\s*$/, ''))}</span>`).join('');
         const head = (key, title, note = '') => `<header class="ap-sec-head">${icon(key)}<div><h3>${title}</h3>${note ? `<p>${note}</p>` : ''}</div></header>`;
-        const total = career.reduce((sum, e) => sum + e.months, 0), start = career.length ? yearOf(career[career.length - 1].duration?.start) : '';
+        const total = counted.reduce((sum, e) => sum + e.months, 0), start = career.length ? yearOf(career[career.length - 1].duration?.start) : '';
         const legs = career.map((e, i) => {
-            const k = aircraftFor(career, i), code = `MX-${String(career.length - i).padStart(2, '0')}`;
+            const k = aircraftFor(career, i);
             return `<li class="ap-leg${i % 2 ? ' ap-right' : ''}${e.present ? ' ap-live' : ''}" id="ap-job-${i}">`
                 + `<div class="ap-wp" title="${esc(AIRCRAFT[k][0])}">${icon(k)}</div>`
-                + `<article class="ap-card"><header><span class="ap-code">${code} · ${esc(AIRCRAFT[k][0])}</span><span class="ap-when">${esc(e.duration?.start)} → ${e.present ? 'одоо' : esc(e.duration?.end)}</span></header>`
-                + `<b>${esc(e.role)}</b><em>${esc(e.company)}${e.type ? ' · ' + esc(e.type) : ''}</em>${(e.description || []).length ? `<ul>${e.description.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</article>`
+                + `<article class="ap-card"><header><span class="ap-code">${esc(AIRCRAFT[k][0])}</span><span class="ap-when">${esc(e.duration?.start)} → ${e.present ? 'одоо' : esc(e.duration?.end)}</span></header>`
+                + `<b>${esc(e.role)}</b><em>${esc(e.company)}${e.type ? ' · ' + esc(e.type) : ''}</em>${(e.description || []).length ? `<ul>${e.description.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${window.ProjectArt ? window.ProjectArt.html(window.ProjectArt.forCompany(data, e.company)) : ''}</article>`
                 + `<div class="ap-leg-year" aria-hidden="true"><b>${esc(yearOf(e.duration?.start))}</b><span>${months(e.months)} нислэг</span></div></li>`;
         }).join('');
-        return `<section class="ap-section ap-route-section" id="ap-exp">${head('route', 'Нислэгийн маршрут · ажлын туршлага', `${career.length} нислэг · ${months(total)} агаарт${start ? ' · ' + esc(start) + ' онд хөөрсөн' : ''}`)}`
+        return `<section class="ap-section ap-route-section" id="ap-exp">${head('route', 'Нислэгийн маршрут · ажлын туршлага', `${counted.length} нислэг · ${months(total)} агаарт${start ? ' · ' + esc(start) + ' онд хөөрсөн' : ''}`)}`
             + `<div class="ap-route-wrap"><span class="ap-route-fill" aria-hidden="true"></span><span class="ap-route-plane" aria-hidden="true">${icon('drone')}</span><ol class="ap-route">`
             + `<li class="ap-route-mark"><span>◉ Одоогийн байрлал</span></li>${legs}<li class="ap-route-mark"><span>⌂ Хөөрөлт${start ? ' · ' + esc(start) : ''}</span></li></ol></div></section>`
             + `<section class="ap-section">${head('gauge', 'Бүхээгийн самбар · ур чадвар')}${Object.entries(data.workSkills || {}).map(([k, v]) => `<div class="ap-row"><b>${esc(k)}</b><div class="ap-tags">${tags(v)}</div></div>`).join('')}<div class="ap-row"><b>languages</b><div class="ap-tags">${tags(data.programmingLanguages)}</div></div><div class="ap-row"><b>tools</b><div class="ap-tags">${tags(data.tools)}</div></div></section>`
-            + `<section class="ap-section ap-hangar">${head('hangar', 'Ангар · төслүүд')}<div class="ap-projects">${(data.projects || []).map((pr, i) => `<a class="ap-project"${/^https?:\/\//i.test(pr.url || '') ? ` href="${esc(pr.url)}" target="_blank" rel="noopener"` : ''}><span class="ap-bay">${icon(ROUTE[(ROUTE.length - 1 - i % ROUTE.length)], 'ap-ico-sm')}АНГАР ${String(i + 1).padStart(2, '0')}</span><b>${esc(pr.name)}</b><p>${esc(pr.description)}</p><div class="ap-tags">${tags(pr.technologies)}</div></a>`).join('')}</div></section>`
+            + `<section class="ap-section ap-hangar">${head('hangar', 'Ангар · төслүүд')}<div class="ap-projects">${(data.projects || []).map((pr, i) => `<a class="ap-project"${/^https?:\/\//i.test(pr.url || '') ? ` href="${esc(pr.url)}" target="_blank" rel="noopener"` : ''}><span class="ap-bay">${icon(ROUTE[(ROUTE.length - 1 - i % ROUTE.length)], 'ap-ico-sm')}${/^https?:\/\//i.test(pr.url || '') ? esc(pr.url.replace(/^https?:\/\//i, '').replace(/\/$/, '')) : 'төсөл'}</span><b>${esc(pr.name)}</b><p>${esc(pr.description)}</p><div class="ap-tags">${tags(pr.technologies)}</div></a>`).join('')}</div></section>`
             + `<section class="ap-section">${head('wings', 'Нислэгийн сургууль · сертификат')}<ul class="ap-list">${(data.education || []).map(e => `<li><b>${esc(e.field)}</b><em>${esc(e.level)} · ${esc(e.date)}</em><p>${esc(e.institution)}</p></li>`).join('')}${(data.certifications || []).map(c => `<li><b>${esc(c.name)}</b><em>${esc(c.issuer)} · ${esc(c.date)}</em></li>`).join('')}</ul>`
             + `${head('radio', 'Радио холбоо · хэл, зан чанар')}<div class="ap-tags">${Object.entries(data.spokenLanguages || {}).map(([k, v]) => `<span>${esc(k)} · ${esc(v)}</span>`).join('')}${tags(data.profileTraits)}</div></section>`;
     }
