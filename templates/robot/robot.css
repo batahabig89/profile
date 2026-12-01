@@ -1,0 +1,379 @@
+/* Robot Lab: simulation (top 2/3: maze + console), profile intro (bottom 1/3), sections below. */
+html[data-template="robot"] body{margin:0;background:#070d18;color:#e2e8f0;font-family:system-ui,sans-serif;overflow-x:hidden}
+html[data-template="robot"] #templateRoot{padding:0;margin:0;max-width:none}
+@media(prefers-reduced-motion:no-preference){html[data-template="robot"]{scroll-behavior:smooth}}
+.rb-app{min-height:100vh;background:#0b1526}
+.rb-app button{font:500 12px system-ui,sans-serif;color:#e2e8f0;background:#111c2e;border:1px solid #2a3a52;border-radius:8px;padding:8px 11px;cursor:pointer;white-space:nowrap}
+.rb-app button:hover:not(:disabled){border-color:#38bdf8;color:#fff}
+.rb-app button:disabled{opacity:.4;cursor:not-allowed}
+.rb-app button:focus-visible,.rb-app select:focus-visible,.rb-app input:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+.rb-eyebrow{font:600 11px ui-monospace,monospace;letter-spacing:2px;color:#38bdf8}
+.rb-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);height:66.6vh;height:66.6dvh;min-height:600px;border-bottom:1px solid #1e2b40}
+.rb-sim{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 18px 12px;gap:10px}
+.rb-top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.rb-top h1{margin:4px 0 0;font:600 24px system-ui,sans-serif;letter-spacing:-.5px}
+.rb-sims{display:flex;gap:6px;flex-wrap:wrap}
+.rb-sims button.on{background:#38bdf8;color:#111827;border-color:#38bdf8}
+.rb-sims small{font-size:10px;opacity:.8;margin-left:4px}
+.rb-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rb-app .rb-primary{background:#38bdf8;color:#111827;border-color:#38bdf8;font-weight:700}
+.rb-app .rb-primary:hover:not(:disabled){background:#7dd3fc;color:#111827}
+.rb-gap{flex:1}
+.rb-speed,.rb-check{display:flex;align-items:center;gap:5px;font-size:12px;color:#94a3b8}
+.rb-speed select{background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:6px}
+.rb-check input{accent-color:#38bdf8}
+.rb-board{flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px}
+.rb-hud{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.rb-timer{background:#0d1728;border:1px solid #23324a;border-radius:12px;padding:10px 12px}
+.rb-timer span{display:block;font:600 10px ui-monospace,monospace;letter-spacing:1.5px;color:#94a3b8}
+.rb-timer strong{display:block;font:600 34px/1.1 ui-monospace,monospace;color:#38bdf8;font-variant-numeric:tabular-nums}
+.rb-timer small{font:11px ui-monospace,monospace;color:#94a3b8}
+.rb-attempts{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.rb-attempts li{display:flex;gap:8px;align-items:center;font:11px ui-monospace,monospace;color:#94a3b8;background:#0d1728;border:1px solid #1e2b40;border-radius:8px;padding:6px 8px}
+.rb-attempts b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1e2b40;color:#e2e8f0;flex:none}
+.rb-attempts li.on{border-color:#38bdf8;color:#bae6fd}.rb-attempts li.on b{background:#38bdf8;color:#111827}
+.rb-attempts li.done{color:#bbf7d0}.rb-attempts li.done b{background:#22c55e;color:#052e16}
+.rb-status{margin:0;font-size:12px;line-height:1.5;color:#cbd5e1;min-height:36px}
+.rb-watch{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rb-watch div{background:#0d1728;border:1px solid #1e2b40;border-radius:8px;padding:5px 8px}
+.rb-watch dt{font:600 9px ui-monospace,monospace;letter-spacing:1px;color:#64748b;text-transform:uppercase}
+.rb-watch dd{margin:0;font:12px ui-monospace,monospace;color:#e2e8f0}
+.rb-legend{margin:auto 0 0;font-size:11px;line-height:1.6;color:#94a3b8}
+.rb-legend .k{color:#f1f5f9}.rb-legend .t{color:#3b4f6b}.rb-legend .g{color:#38bdf8}
+.rb-canvas-wrap{min-width:0;min-height:0;display:grid;place-items:center}
+.rb-canvas{display:block;border-radius:12px;box-shadow:0 0 0 1px #1e2b40,0 20px 50px #0008}
+/* Console: log / pseudo-code / prompt. */
+.rb-console{display:flex;flex-direction:column;min-height:0;background:#0a1322;border-left:1px solid #1e2b40}
+.rb-tabs{display:flex;gap:4px;padding:12px 12px 0;border-bottom:1px solid #1e2b40}
+.rb-app .rb-tabs button{border-radius:8px 8px 0 0;border-bottom:0;background:transparent;color:#94a3b8}
+.rb-app .rb-tabs button[aria-selected="true"]{background:#111c2e;color:#38bdf8;border-color:#2a3a52}
+.rb-pane{flex:1;min-height:0;overflow:auto;padding:10px 12px;font:11.5px/1.55 ui-monospace,monospace}
+.rb-pane[hidden]{display:none}
+.rb-log{list-style:none;margin:0;padding:0}
+.rb-log li{padding:2px 0;border-bottom:1px solid #111c2e;color:#cbd5e1;word-break:break-word}
+.rb-log time{display:inline-block;min-width:64px;margin-right:6px;color:#475569}
+.rb-log .rb-head{color:#38bdf8;font-weight:700;padding-top:8px}.rb-log .rb-goal{color:#38bdf8;font-weight:700}
+.rb-log .rb-path{color:#4ade80}.rb-log .rb-turn{color:#c4b5fd}.rb-log .rb-move{color:#7dd3fc}.rb-log .rb-note{color:#94a3b8}
+.rb-code-title{margin:0 0 8px;color:#38bdf8;font-weight:700}
+.rb-code{margin:0;padding-left:28px;color:#94a3b8;white-space:pre-wrap}
+.rb-code li{padding:1px 6px;border-radius:4px}.rb-code li::marker{color:#334155}
+.rb-code li.on{background:#38bdf822;color:#bae6fd;box-shadow:inset 3px 0 #38bdf8}
+.rb-prompt p{margin:0 0 6px;color:#cbd5e1;word-break:break-word}
+.rb-prompt b{display:inline-block;min-width:92px;font-size:10px;letter-spacing:1px;padding:1px 6px;border-radius:4px;margin-right:4px;background:#1e2b40;color:#94a3b8;text-align:center}
+.rb-role-system b{background:#312e81;color:#c7d2fe}.rb-role-sensor b{background:#7f1d1d;color:#fecaca}.rb-role-memory b{background:#0c4a6e;color:#bae6fd}
+.rb-role-plan b{background:#14532d;color:#bbf7d0}.rb-role-instruction b{background:#7c2d12;color:#bae6fd}.rb-role-result b{background:#713f12;color:#e0f2fe}
+/* Profile intro: bottom third of the first screen. */
+.rb-intro{min-height:33.4vh;min-height:33.4dvh;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:center;padding:22px 28px;background:#0b1526}
+.rb-intro h2{margin:4px 0 2px;font:700 clamp(28px,3vw,40px)/1.05 system-ui,sans-serif;color:#fff}
+.rb-role{margin:0;color:#7dd3fc;font-size:14px}
+.rb-summary{margin:6px 0 10px;color:#94a3b8;font-size:13px;line-height:1.6}
+.rb-chips{display:flex;flex-wrap:wrap;gap:6px}
+.rb-chip{font:12px ui-monospace,monospace;color:#cbd5e1;border:1px solid #2a3a52;background:#0d1728;padding:5px 10px;border-radius:20px;text-decoration:none}
+.rb-secret span{filter:blur(4px);transition:filter .25s}.rb-secret:hover span,.rb-secret:focus-visible span{filter:none}
+.rb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rb-stats div{background:#0d1728;border:1px solid #23324a;border-radius:12px;padding:12px 6px;text-align:center}
+.rb-stats b{display:block;font:700 26px system-ui,sans-serif;color:#38bdf8}.rb-stats span{font:10px ui-monospace,monospace;color:#94a3b8}
+.rb-now{display:flex;flex-direction:column;gap:4px}.rb-now b{font-size:15px;color:#fff}.rb-now em{font-style:normal;color:#7dd3fc;font-size:13px;margin-bottom:6px}
+.rb-more{align-self:flex-start;margin-top:8px;color:#111827;background:#38bdf8;text-decoration:none;font:700 13px system-ui,sans-serif;padding:9px 14px;border-radius:8px}
+.rb-tags{display:flex;flex-wrap:wrap;gap:5px}
+.rb-tags span{font:11px ui-monospace,monospace;color:#e2e8f0;background:#111c2e;border:1px solid #2a3a52;padding:3px 8px;border-radius:6px}
+/* Sections */
+.rb-sections{max-width:1200px;margin:0 auto;padding:36px 24px 110px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.rb-section{background:#0b1526;border:1px solid #1e2b40;border-radius:16px;padding:20px 22px;min-width:0;align-self:start}
+.rb-wide{grid-column:1/-1}
+.rb-section h3{margin:0 0 14px;font:700 12px ui-monospace,monospace;letter-spacing:2px;text-transform:uppercase;color:#38bdf8}
+.rb-timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rb-timeline>li{display:flex;gap:12px;background:#0d1728;border:1px solid #23324a;border-radius:12px;padding:12px 14px}
+.rb-timeline>li.rb-live{border-color:#38bdf8}
+.rb-ver{flex:none;min-width:86px;text-align:center;font:700 12px ui-monospace,monospace;color:#111827;background:#94a3b8;border-radius:6px;padding:3px 7px;height:fit-content}
+.rb-live .rb-ver{background:#38bdf8}
+.rb-when{display:block;font:11px ui-monospace,monospace;color:#64748b}
+.rb-timeline b,.rb-list b,.rb-project b{display:block;color:#f1f5f9;font-size:14px}
+.rb-timeline em,.rb-list em{display:block;font-style:normal;color:#7dd3fc;font-size:12.5px}
+.rb-timeline ul{margin:6px 0 0;padding-left:16px;color:#94a3b8;font-size:12px;line-height:1.6}
+.rb-row{display:grid;grid-template-columns:82px 1fr;gap:8px;margin-bottom:8px}.rb-row>b{font:600 10px ui-monospace,monospace;color:#64748b;text-transform:uppercase;padding-top:4px}
+.rb-projects{display:grid;gap:10px}
+.rb-project{display:block;color:inherit;text-decoration:none;border:1px solid #23324a;border-radius:12px;padding:12px;background:#0d1728}
+.rb-project:hover{border-color:#38bdf8}.rb-project p,.rb-list p{margin:4px 0 8px;color:#94a3b8;font-size:12px;line-height:1.6}
+.rb-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+html[data-template="robot"] .template-switcher{z-index:30}
+@media(max-width:1180px){.rb-board{grid-template-columns:170px minmax(0,1fr)}.rb-timer strong{font-size:28px}}
+@media(max-width:980px){
+  .rb-stage{grid-template-columns:1fr;height:auto;min-height:0}
+  .rb-console{border-left:0;border-top:1px solid #1e2b40;height:360px}
+  .rb-board{grid-template-columns:1fr}
+  .rb-hud{display:grid;grid-template-columns:1fr 1fr;overflow:visible}.rb-legend{grid-column:1/-1}
+  .rb-canvas-wrap{height:min(92vw,620px);order:-1}
+  .rb-intro{grid-template-columns:1fr;min-height:0}
+  .rb-sections{grid-template-columns:1fr;padding:24px 14px 100px}.rb-timeline{grid-template-columns:1fr}
+}
+@media(max-width:560px){.rb-sim{padding:12px}.rb-timer,.rb-attempts,.rb-status{grid-column:1/-1}.rb-gap{display:none}.rb-toolbar button{padding:7px 9px;font-size:11px}}
+@media(max-width:1024px){html[data-template="robot"] .template-switcher{top:auto;bottom:18px;left:auto;right:18px}html[data-template="robot"] .template-panel{top:auto;bottom:44px;left:auto;right:0}html[data-template="robot"] .ts-list{top:auto;bottom:calc(100% + 8px)}}
+.rb-legend .v{color:#38bdf8}
+.rb-goal-tip{margin:0;font-size:11px;line-height:1.5;color:#bae6fd}
+.rb-app .rb-goal-tip button{margin-top:4px;padding:4px 8px;font-size:11px}
+.rb-log .rb-verify{color:#bae6fd}
+.rb-canvas{touch-action:manipulation}
+/* Size inputs */
+.rb-dim{display:flex;align-items:center;gap:4px;font-size:12px;color:#94a3b8}
+.rb-dim input{width:48px;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:6px;font:12px ui-monospace,monospace;text-align:center}
+.rb-dim input:invalid{border-color:#f87171}
+/* STM32 code viewer (editor look) */
+.rb-ide-pane{display:flex;flex-direction:column;gap:8px;padding:10px 12px 8px;overflow:hidden}
+.rb-ide-pane[hidden]{display:none}
+.rb-ide-bar{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+.rb-files{display:flex;flex-wrap:wrap;gap:3px}
+.rb-app .rb-files button{padding:4px 8px;font:11px ui-monospace,monospace;background:#0d1728;color:#94a3b8;border-radius:6px}
+.rb-app .rb-files button[aria-selected="true"]{background:#1e293b;color:#bae6fd;border-color:#38bdf8}
+.rb-ide-actions{display:flex;gap:4px;flex:none}
+.rb-app .rb-ide-actions button{padding:4px 8px;font-size:11px}
+.rb-ide-about{margin:0;font:11.5px/1.5 system-ui,sans-serif;color:#cbd5e1}
+.rb-ide-code{flex:1;min-height:0;overflow:auto;display:flex;background:#0b1020;border:1px solid #1e2b40;border-radius:8px}
+.rb-ide-code pre{margin:0;padding:10px 0;font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4}
+.rb-gutter{flex:none;padding:10px 10px 10px 8px!important;text-align:right;color:#334155;background:#0a0f1c;border-right:1px solid #1e2b40;user-select:none;position:sticky;left:0}
+.rb-src{flex:1;padding:10px 12px!important;color:#e2e8f0;white-space:pre}
+.t-c{color:#64748b;font-style:italic}.t-s{color:#a5d6a7}.t-p{color:#f472b6}.t-n{color:#60a5fa}.t-k{color:#c084fc}.t-f{color:#7dd3fc}.t-m{color:#7dd3fc}
+.rb-ide-foot{margin:0;font:10.5px ui-monospace,monospace;color:#64748b}.rb-ide-foot span{color:#4ade80}
+.rb-console.rb-ide-wide{position:fixed;z-index:60;inset:4vh 4vw;border:1px solid #2a3a52;border-radius:14px;box-shadow:0 30px 80px #000c}
+.rb-ide-wide .rb-ide-code pre{font-size:13px}
+/* Compact legend so the HUD fits the 2/3 stage */
+.rb-legend{font-size:10.5px;line-height:1.5}
+.rb-goal-tip{font-size:10.5px}
+/* Enlarged console toggle (in the tab bar, visible on every tab) + backdrop */
+.rb-app .rb-expand{margin-left:auto;align-self:center;border-radius:8px;padding:4px 10px;margin-bottom:6px;font-size:15px}
+.rb-ide-wide .rb-expand{background:#38bdf8;color:#111827;border-color:#38bdf8;font-weight:700}
+.rb-backdrop{position:fixed;inset:0;z-index:59;background:#020617b3;backdrop-filter:blur(2px)}
+.rb-backdrop[hidden]{display:none}
+.rb-ide-wide .rb-pane{font-size:13px}
+/* Compact HUD so everything fits the 2/3 stage */
+.rb-hud{gap:7px}
+.rb-timer{padding:8px 12px}.rb-timer strong{font-size:30px}
+.rb-attempts li{padding:4px 8px}
+.rb-status{min-height:0;font-size:11.5px}
+.rb-watch .rb-wide-watch{grid-column:1/-1}
+.rb-legend{margin-top:0}
+/* Layout v2: simulation + console share the left 2/3, the profile introduction sits beside them in the right 1/3. */
+.rb-stage{grid-template-columns:minmax(0,2fr) minmax(300px,1fr);height:100vh;height:100dvh;min-height:640px;border-bottom:1px solid #1e2b40}
+.rb-board{grid-template-columns:168px minmax(0,1fr) minmax(290px,36%);grid-template-rows:minmax(0,1fr);grid-template-areas:"hud canvas console";gap:12px}
+.rb-hud{grid-area:hud}.rb-hud>*{flex:none}
+.rb-canvas-wrap{grid-area:canvas}
+.rb-board .rb-console{grid-area:console;min-height:0;border:1px solid #1e2b40;border-radius:12px;border-left:1px solid #1e2b40;overflow:hidden}
+.rb-board .rb-tabs{padding:8px 8px 0;gap:3px}
+.rb-app .rb-board .rb-tabs button{padding:6px 8px;font-size:11.5px}
+.rb-app .rb-board .rb-tabs .rb-expand{padding:4px 8px}
+.rb-board .rb-console.rb-ide-wide{position:fixed;inset:4vh 4vw;border-radius:14px}
+.rb-intro{min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:16px;padding:28px 24px 22px;border-left:1px solid #1e2b40;overflow:auto}
+.rb-intro .rb-id h2{font-size:clamp(30px,2.6vw,40px)}
+.rb-intro .rb-stats b{font-size:22px}
+.rb-intro .rb-now{flex:1}
+.rb-intro .rb-more{margin-top:auto}
+@media(max-width:1280px){
+  .rb-board{grid-template-columns:160px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 34%;grid-template-areas:"hud canvas" "console console"}
+}
+@media(max-width:980px){
+  .rb-stage{grid-template-columns:1fr;height:auto;min-height:0}
+  .rb-board{grid-template-columns:1fr;grid-template-rows:auto;grid-template-areas:"canvas" "hud" "console"}
+  .rb-board .rb-console{height:380px}
+  .rb-intro{border-left:0;border-top:1px solid #1e2b40;padding:22px 16px}
+  .rb-canvas-wrap{order:0}
+}
+/* Simulation panes (maze / mecanum) inside the left 2/3 */
+.rb-simpane{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.rb-simpane[hidden]{display:none}
+.rb-loading{margin:auto;color:#94a3b8;font:13px ui-monospace,monospace}
+/* Mecanum robot */
+.mc{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.mc-row{gap:6px}
+.mc-row .rb-dim select{background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:6px;font:12px system-ui,sans-serif}
+.mc-sep{width:1px;align-self:stretch;background:#2a3a52;margin:0 4px}
+.rb-app .mc-on{background:#22d3ee;color:#082f49;border-color:#22d3ee}
+.mc-board{flex:1;min-height:0}
+.mc-hud{font-size:11px}
+.mc-watch dd,.mc-sens dd{font-size:11px}
+.mc-wheels{width:100%;border-collapse:collapse;font:10.5px ui-monospace,monospace;color:#cbd5e1}
+.mc-wheels th{font-weight:600;color:#64748b;text-align:left;padding:2px 3px;border-bottom:1px solid #1e2b40}
+.mc-wheels td{padding:2px 3px;border-bottom:1px solid #111c2e;white-space:nowrap}
+.mc-bar{display:inline-block;width:28px;height:6px;margin-right:4px;border-radius:3px;background:linear-gradient(90deg,#38bdf8 calc(var(--v)*100%),#1e2b40 0);vertical-align:middle}
+.mc-inspect{background:#0d1728;border:1px solid #23324a;border-radius:8px;padding:7px 8px;display:grid;gap:5px;font-size:11px}
+.mc-inspect b{color:#bae6fd}.mc-inspect small{color:#94a3b8}
+.mc-inspect label{display:flex;align-items:center;gap:4px;color:#94a3b8}
+.mc-inspect input{width:52px;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:5px;padding:3px 4px;font:11px ui-monospace,monospace}
+.rb-app .mc-inspect button{padding:4px 8px;font-size:11px;justify-self:start}
+.mc-hint{margin:0;color:#64748b}
+.mc-wrap{position:relative}
+.mc-canvas{display:block;border-radius:10px;box-shadow:0 0 0 1px #1e2b40;outline:none;touch-action:none}
+.mc-canvas:focus-visible{box-shadow:0 0 0 2px #38bdf8}
+.mc-joy{position:absolute;right:10px;bottom:10px;display:flex;gap:10px;align-items:flex-end;padding:8px;border-radius:14px;background:#0a1322d9;border:1px solid #2a3a52}
+.mc-joy[hidden]{display:none}
+.mc-stick{position:relative;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle,#1e293b,#0b1220);border:2px solid #334155;touch-action:none;display:grid;place-items:center}
+.mc-knob{width:40px;height:40px;border-radius:50%;background:#38bdf8;box-shadow:0 4px 12px #0008;pointer-events:none}
+.mc-btns{display:grid;grid-template-columns:repeat(3,38px);gap:5px}
+.rb-app .mc-btns button{padding:0;height:38px;font-size:16px;touch-action:none;user-select:none}
+.mc-map{display:block;width:100%;image-rendering:pixelated;border-radius:6px;border:1px solid #1e2b40}
+.mc-map-note{margin:6px 0 0;color:#94a3b8;font-size:11px}
+/* Mecanum: the field gets the width, the console sits under it */
+.rb-board.mc-board{grid-template-columns:160px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 31%;grid-template-areas:"hud canvas" "hud console"}
+.mc-hud{overflow:auto}
+@media(max-width:980px){.rb-board.mc-board{grid-template-columns:1fr;grid-template-rows:auto;grid-template-areas:"canvas" "hud" "console"}.mc-wrap{height:min(80vw,560px)}}
+.mc-row .rb-dim input{width:56px}
+/* Mecanum view toolbar (3D / 2D / follow / zoom) */
+.mc-view{position:absolute;left:8px;top:8px;display:flex;gap:4px;padding:4px;border-radius:10px;background:#0a1322d9;border:1px solid #2a3a52;z-index:2}
+.rb-app .mc-view button{padding:4px 8px;font-size:11px;border-radius:6px}
+.rb-app .mc-view button[aria-pressed="true"]{background:#38bdf8;color:#111827;border-color:#38bdf8}
+.mc-canvas{cursor:grab}
+.mc-wrap{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px}
+.mc-view{position:static;align-self:flex-start}
+.mc-view{order:-1}
+/* Mecanum robot configuration: type switch + sliders */
+.mc-robotcfg{background:#0d1728;border:1px solid #2a3a52;border-radius:12px;padding:6px 10px}
+.mc-label{font:700 12px system-ui,sans-serif;color:#bae6fd;margin-right:2px}
+.mc-seg{display:inline-flex;border:1px solid #2a3a52;border-radius:9px;overflow:hidden}
+.rb-app .mc-seg button{border:0;border-radius:0;background:#111c2e;padding:7px 10px}
+.rb-app .mc-seg button+button{border-left:1px solid #2a3a52}
+.rb-app .mc-seg button[aria-checked="true"]{background:#38bdf8;color:#111827;font-weight:700}
+.mc-seg b{font-size:13px}
+.mc-slide{display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1}
+.mc-slide span{display:flex;flex-direction:column;line-height:1.15}.mc-slide small{font-size:10px;color:#64748b}
+.mc-slide input[type=range]{width:110px;accent-color:#38bdf8}
+.mc-slide input[type=number]{width:54px;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:5px;font:12px ui-monospace,monospace;text-align:center}
+/* Mecanum: 3D view and 2D plan side by side */
+.mc-views{flex:1;min-height:0;width:100%;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mc-views[data-layout="3d"],.mc-views[data-layout="2d"]{grid-template-columns:minmax(0,1fr)}
+.mc-vp{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:10px;background:#0a1220;box-shadow:0 0 0 1px #1e2b40}
+.mc-vp[hidden]{display:none}
+.mc-vp .mc-canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:none;border-radius:0}
+.mc-vp-label{position:absolute;left:8px;bottom:6px;font:600 10px ui-monospace,monospace;color:#94a3b8;background:#0a1322cc;padding:2px 6px;border-radius:4px;pointer-events:none}
+.mc-vp:focus-within{box-shadow:0 0 0 2px #38bdf8}
+@media(max-width:980px){.mc-wrap{height:auto!important}.mc-views{grid-template-columns:minmax(0,1fr)}.mc-vp{height:min(72vw,420px)}.mc-views[data-layout="split"] .mc-vp{height:min(64vw,380px)}}
+.mc-vp-label{left:auto;bottom:auto;right:8px;top:6px}
+.mc-vp-tools{position:absolute;left:8px;top:6px;display:flex;gap:4px;z-index:2}
+.rb-app .mc-vp-tools button{padding:3px 8px;font-size:12px;border-radius:6px;background:#0a1322e6}
+/* Big plan editor (Mapping) */
+.rb-app .mc-plan-btn{background:#0e7490;border-color:#22d3ee;color:#ecfeff;font-weight:700}
+.rb-app .mc-plan-btn:hover:not(:disabled){background:#22d3ee;color:#083344}
+.mc-plan-head{display:none}
+.mc-vp.mc-plan-big{position:fixed;inset:4vh 3vw;z-index:60;border-radius:14px;box-shadow:0 0 0 1px #22d3ee,0 30px 80px #000c;background:#0a1220}
+.mc-plan-big .mc-plan-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:absolute;left:0;right:0;top:0;z-index:3;padding:8px 12px;background:#0b1526f2;border-bottom:1px solid #1e2b40}
+.mc-plan-head b{color:#a5f3fc;font:700 13px system-ui,sans-serif}
+.mc-plan-tip{flex:1;color:#94a3b8;font-size:11px}
+.rb-app .mc-plan-head button{background:#38bdf8;color:#111827;border-color:#38bdf8;font-weight:700}
+.mc-plan-big .mc-vp-label{display:none}
+.mc-plan-big .mc-vp-tools{top:auto;bottom:10px;left:10px}
+.mc-plan-big .mc-canvas{top:calc(50% + var(--head, 0px) / 2)}
+.mc-plan-backdrop{z-index:59}
+@media(max-width:700px){.mc-vp.mc-plan-big{inset:1vh 1vw}.mc-plan-tip{display:none}}
+.mc-plan-acts{display:flex;gap:4px;flex-wrap:wrap}
+.rb-app .mc-plan-head .mc-plan-acts button{background:#111c2e;color:#e2e8f0;border-color:#2a3a52;font-weight:500;padding:5px 9px;font-size:12px}
+.rb-app .mc-plan-head .mc-plan-acts button.mc-on{background:#22d3ee;color:#082f49;border-color:#22d3ee}
+.mc-vp.mc-plan-big{height:auto!important}
+/* Compact icon toolbars (Mecanum) */
+.mc-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mc-grp{display:flex;align-items:center;gap:3px;padding:3px;border:1px solid #23324a;border-radius:10px;background:#0d1728}
+.rb-app .mc-ico{width:32px;height:32px;padding:0;display:inline-grid;place-items:center;font:600 15px/1 system-ui,sans-serif;border-radius:7px;background:#111c2e;position:relative}
+.rb-app .mc-ico[aria-pressed="true"],.rb-app .mc-ico.mc-on{background:#38bdf8;color:#111827;border-color:#38bdf8}
+.rb-app .mc-go{background:#38bdf8;color:#111827;border-color:#38bdf8}
+.rb-app .mc-go:hover:not(:disabled){background:#7dd3fc;color:#111827}
+.mc-tog{cursor:pointer;border:1px solid #2a3a52;user-select:none}
+.mc-tog input{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
+.mc-tog:has(input:checked){background:#14532d;border-color:#22c55e}
+.mc-tog:focus-within{outline:2px solid #38bdf8;outline-offset:1px}
+.mc-field{display:flex;align-items:center;gap:3px;font-size:11px;color:#94a3b8;padding:0 4px;height:32px}
+.mc-i{font-size:14px;width:18px;text-align:center;color:#bae6fd}
+.mc-field input[type=number]{width:46px;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:5px 4px;font:12px ui-monospace,monospace;text-align:center}
+.mc-field input[type=range]{width:64px;accent-color:#38bdf8}
+.mc-field select{background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:6px;padding:5px;font:12px system-ui,sans-serif}
+.mc-field small{font-size:10px;color:#64748b}
+.mc-seg-ico{border-radius:7px}
+.rb-app .mc-seg-ico button{width:32px;height:30px;padding:0;font-size:14px}
+/* floating view controls over the 3D view */
+.mc-wrap{position:relative}
+.mc-view.mc-float{position:absolute;left:8px;top:8px;z-index:3;padding:3px;gap:3px;border-radius:10px;align-items:center}
+.rb-app .mc-float .mc-ico{width:30px;height:30px;font-size:14px;background:#0f1a2b}
+.rb-app .mc-float .mc-plan-btn{background:#0e7490;border-color:#22d3ee}
+.mc-float .mc-sep{height:20px;width:1px;background:#2a3a52;margin:0 2px}
+.rb-app .mc-plan-head .mc-plan-acts .mc-ico{width:32px;height:32px;padding:0}
+/* more room for the field */
+.rb-board.mc-board{grid-template-rows:minmax(0,1fr) 24%}
+.mc-vp[data-vp="3d"] .mc-vp-label{display:none}
+.mc > .mc-tools{flex:none}.mc > .mc-board{flex:1;min-height:0}
+.mc-grp{flex-wrap:wrap;max-width:100%}
+@media(max-width:980px){.mc-views[data-layout="3d"] .mc-vp{height:min(92vw,520px)}.mc-field input[type=range]{width:52px}}
+.mc-orbit{display:flex;gap:4px}.rb-app .mc-orbit button{padding:4px 8px;font-size:11px}
+.mc-orbit{flex-wrap:wrap}
+/* Instant hover / focus tooltips for icon buttons and fields ([data-tip]) */
+.rb-app [data-tip]{position:relative}
+.rb-app [data-tip]::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 7px);transform:translateX(-50%) translateY(-3px);z-index:80;min-width:max-content;max-width:240px;white-space:normal;padding:5px 8px;border-radius:7px;background:#0b1220f2;color:#f8fafc;border:1px solid #38bdf8;font:500 11px/1.35 system-ui,sans-serif;text-align:center;box-shadow:0 8px 20px #0009;opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}
+.rb-app [data-tip]:hover::after,.rb-app [data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%)}
+.rb-app .mc-float [data-tip]::after,.rb-app .mc-plan-head [data-tip]::after{top:calc(100% + 7px)}
+.rb-app .mc-seg-ico button{width:36px;color:#cbd5e1}.rb-app .mc-seg-ico button[aria-checked="true"]{color:#111827}
+/* Robot arm */
+.ra-links{display:flex;flex-wrap:wrap;gap:2px}
+.ra-links .mc-field{padding:0 2px}
+.mc-i.ra-l{font:700 11px ui-monospace,monospace;width:auto;color:#7dd3fc}
+.ra-textgrp{flex:1;min-width:240px}
+.ra-text{display:flex;align-items:center;gap:6px;flex:1}
+.ra-text textarea{flex:1;min-height:34px;max-height:90px;resize:vertical;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:7px;padding:5px 8px;font:13px/1.35 system-ui,sans-serif}
+.ra-text textarea:focus{outline:2px solid #38bdf8;outline-offset:1px}
+.rb-app .mc-seg-ico button small{font-size:8px;opacity:.75;margin-left:1px}
+.ra-wrap .ra-canvas{border-radius:10px}
+.ra-jog{display:grid;grid-template-columns:24px 1fr 40px;align-items:center;gap:4px;font:11px ui-monospace,monospace;color:#cbd5e1}
+.ra-jog input{width:100%;accent-color:#38bdf8}.ra-jog output{text-align:right;color:#bae6fd}
+.ra-edit{display:grid;gap:4px}
+.ra-joints tr{position:relative}
+/* tooltips must not be clipped by the segmented buttons; first group's tips open to the right */
+.mc-seg{overflow:visible}
+.rb-app .mc-seg button:first-child{border-radius:8px 0 0 8px}.rb-app .mc-seg button:last-child{border-radius:0 8px 8px 0}
+.rb-app .mc-tools .mc-grp:first-child [data-tip]::after,.rb-app .mc-float [data-tip]::after{left:0;transform:translateY(-3px)}
+.rb-app .mc-tools .mc-grp:first-child [data-tip]:hover::after,.rb-app .mc-tools .mc-grp:first-child [data-tip]:focus-visible::after,.rb-app .mc-float [data-tip]:hover::after,.rb-app .mc-float [data-tip]:focus-visible::after{transform:none}
+/* arm canvas sits on top of its box so resizing it never feeds back into the layout */
+.ra-wrap{position:relative;display:block}
+.ra-wrap .ra-canvas{position:absolute;left:0;top:0}
+/* arm: 3D view and the 2D sheet side by side, filling the board */
+.ra-views{position:absolute;inset:0}
+.ra-views .mc-vp .mc-canvas{left:0;top:0;transform:none;border-radius:0}
+.ra-views .mc-vp[data-vp="2d"] .mc-canvas{cursor:move}
+.ra-views .mc-vp-label{z-index:2}
+.ra-views .mc-vp-tools .mc-ico{width:28px;height:28px;font-size:13px;background:#0f1a2b}
+.rb-board.ra-board{grid-template-columns:212px minmax(0,1fr)}
+.ra-h{margin:6px 0 0;font:700 10px ui-monospace,monospace;letter-spacing:.4px;color:#7dd3fc}
+.ra-joints td,.ra-joints th{font-size:10px}
+.ra-joints td:nth-child(n+2){text-align:right}
+.ra-linkv{grid-template-columns:1fr 1fr}
+.ra-mass{font-size:12px;color:#cbd5e1}
+.ra-dyn-in{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:8px}
+.ra-dyn-in label{display:flex;align-items:center;gap:5px}
+.ra-dyn-in small{color:#94a3b8}.ra-dyn-in b{color:#bae6fd}
+.ra-mass input{width:66px;background:#111c2e;color:#e2e8f0;border:1px solid #2a3a52;border-radius:5px;padding:3px 5px;font:11px ui-monospace,monospace}
+.ra-tbl{width:100%;border-collapse:collapse;margin:0 0 10px;font:11px ui-monospace,monospace}
+.ra-tbl caption{text-align:left;color:#7dd3fc;font:700 11px system-ui,sans-serif;padding:2px 0 4px}
+.ra-tbl th{color:#64748b;font-weight:600;text-align:left;padding:3px 5px;border-bottom:1px solid #1e2b40}
+.ra-tbl td{padding:3px 5px;border-bottom:1px solid #111c2e;white-space:nowrap}
+.ra-tbl b{color:#bae6fd}
+.ra-mass{overflow:auto}
+@media(max-width:980px){.mc-wrap.ra-wrap{height:auto!important;display:block}.ra-views{position:static;display:grid;gap:8px}.mc-wrap.ra-wrap .ra-views[data-layout] .mc-vp{height:min(84vw,460px)}.rb-board.mc-board.ra-board{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:auto;height:auto}.rb-hud.ra-hud{display:flex;flex-direction:column;overflow:visible}}
+
+/* arm: script switch and a vertical textarea for Mongolian script */
+.ra-script{flex:none}.rb-app .ra-script button{width:40px;font-size:13px}
+.ra-text textarea.ra-mongol{writing-mode:vertical-lr;font-family:"Noto Sans Mongolian","Mongolian Baiti",sans-serif;font-size:16px;line-height:1.6;min-height:96px;max-height:140px;resize:horizontal;overflow:auto}
+/* 2D view docked in the profile column (Mecanum plan, Robot arm sheet) — minimisable */
+.rb-docks{flex:none;display:flex;flex-direction:column;gap:10px}.rb-docks:empty{display:none}
+.rb-dock{flex:none;display:flex;flex-direction:column;border:1px solid #1e3a5f;border-radius:12px;background:#0a1220;overflow:hidden}
+.rb-dock[hidden]{display:none}
+.rb-dock-head{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;background:#0f1f36;border-bottom:1px solid #1e3a5f}
+.rb-dock-title{flex:1;min-width:0;font:700 11px ui-monospace,monospace;letter-spacing:.3px;color:#bae6fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-app .rb-dock-min{flex:none;width:28px;height:26px;padding:0;border-radius:7px;font:700 15px/1 system-ui,sans-serif;display:grid;place-items:center}
+.rb-dock.is-min .rb-dock-body{display:none}
+.rb-dock.is-min .rb-dock-head{border-bottom:0;cursor:pointer}
+.rb-dock .mc-vp{position:relative;height:min(44vh,400px);min-height:240px;border-radius:0;box-shadow:none}
+.rb-dock .mc-vp .mc-canvas{left:0;top:0;transform:none}
+.rb-dock .mc-vp.mc-plan-big{position:fixed;height:auto;min-height:0;border-radius:14px}
+@media(max-width:980px){.rb-dock .mc-vp{height:min(80vw,420px)}}
+/* console: enlarge / shrink the code — bright yellow so it is easy to find */
+.rb-app .rb-expand,.rb-app .rb-board .rb-tabs .rb-expand,.rb-ide-wide .rb-expand{background:#facc15;color:#111827;border-color:#facc15;font-weight:800;box-shadow:0 0 0 1px #a16207 inset}
+.rb-app .rb-expand:hover:not(:disabled){background:#fde047;color:#111827}
+/* start / play — green */
+.rb-app .rb-primary,.rb-app .mc-go{background:#22c55e;color:#052e16;border-color:#22c55e;font-weight:800}
+.rb-app .rb-primary:hover:not(:disabled),.rb-app .mc-go:hover:not(:disabled){background:#4ade80;color:#052e16}
+.rb-app .rb-primary:disabled{background:#14532d;color:#86efac;border-color:#14532d}
+.rb-dock .mc-wheelvp{position:relative;height:min(36vh,300px);min-height:220px}
+.rb-dock .mc-wheelvp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
