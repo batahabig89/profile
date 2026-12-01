@@ -1,5 +1,5 @@
 /* Keep ?v= in sync with index.html (cache-bust on GitHub Pages) */
-var ASSET_VER = '165';
+var ASSET_VER = '166';
 
 // Selectable page templates. "code" is the built-in editor look; others load their own CSS/JS
 // and register a renderer on window.ProfileTemplates[name].
@@ -30,8 +30,10 @@ var TEMPLATES = {
         css: 'templates/tetris/tetris.css',
         js: 'templates/tetris/tetris.js'
     },
+    // hidden: kept for ?template=airplane but not offered in the switcher
     airplane: {
         label: 'Drone 🚁',
+        hidden: true,
         css: 'templates/airplane/airplane.css',
         js: 'templates/airplane/airplane.js'
     },
@@ -39,6 +41,11 @@ var TEMPLATES = {
         label: 'Space 🪐',
         css: 'templates/space/space.css',
         js: 'templates/space/space.js'
+    },
+    robot: {
+        label: 'Robot Lab 🤖',
+        css: 'templates/robot/robot.css',
+        js: 'templates/robot/robot.js'
     }
 };
 // Renamed when the default template changes, so earlier saved choices don't hide the new default
@@ -49,6 +56,7 @@ function getSelectedTemplate() {
     if (!name) {
         try {
             name = localStorage.getItem(TEMPLATE_STORAGE_KEY);
+            if (TEMPLATES[name] && TEMPLATES[name].hidden) name = null;
         } catch (_) {
             /* storage blocked */
         }
@@ -63,7 +71,8 @@ document.documentElement.setAttribute('data-template', ACTIVE_TEMPLATE);
 function initTemplateSwitcher() {
     const select = document.getElementById('templateSelect');
     if (!select) return;
-    select.innerHTML = Object.entries(TEMPLATES)
+    const listed = Object.entries(TEMPLATES).filter(([name, t]) => !t.hidden || name === ACTIVE_TEMPLATE);
+    select.innerHTML = listed
         .map(([name, t]) => `<option value="${name}">${t.label}</option>`)
         .join('');
     select.value = ACTIVE_TEMPLATE;
@@ -90,7 +99,7 @@ function initTemplateSwitcher() {
     const dropList = document.createElement('ul');
     dropList.className = 'ts-list';
     dropList.setAttribute('role', 'listbox');
-    Object.entries(TEMPLATES).forEach(([name, t]) => {
+    listed.forEach(([name, t]) => {
         const li = document.createElement('li');
         li.setAttribute('role', 'option');
         li.dataset.value = name;
