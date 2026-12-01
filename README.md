@@ -57,7 +57,7 @@ profile_page/
 
 Pick a template with the switcher at the bottom of the page (the choice is remembered),
 or link to one directly with `?template=new-year` / `?template=code` / `?template=halloween` /
-`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=robot` (`?template=airplane` is hidden from the switcher). **Rubik Cube** is the default.
+`?template=chess-halloween` / `?template=rubik` / `?template=tetris` / `?template=space` / `?template=robot` / `?template=xp` (`?template=airplane` is hidden from the switcher). **Rubik Cube** is the default.
 Every template renders the same `profile-data.json`.
 
 - **Chess Halloween** (`templates/chess-halloween/`) — a green & white chess board where
@@ -529,6 +529,32 @@ Icon buttons in the Mecanum and Robot arm toolbars show a short explanation as s
 the pointer (or keyboard focus) is on them.
 
 Validation: `node --test tests/arm.test.cjs`.
+
+## Retro XP Desktop template
+
+`?template=xp` — an XP-style desktop (own icons and window chrome; no third-party logos or images).
+The wallpaper is the Rubik template's animated sky and blocky world — the turtle rock with its
+waterfall, the river, the ger, the bear, horses, sheep, goats and a camel moving about — reused from
+`rubik.js` (`initSpace(..., {instant: true})`); CSS hills show until it has loaded. Windows open from the desktop icons, can be dragged by the title bar,
+minimised to the taskbar, maximised (double-click the title) and closed.
+
+- **Миний профайл, Туршлага, Төслүүд, Ур чадвар** — the profile as explorer-like windows;
+  experience shows the project art of every workplace. Email and phone stay blurred.
+- **Мина хайгч** — 9×9 / 10 mines: the first click is always safe, flood fill, flags (right click or
+  long press), opening a satisfied number opens its neighbours, mine counter and timer.
+- **Тооны машин (BX-82)** — pocket calculator: immediate execution, %, √, ±, memory (MC MR M+ M−),
+  10-digit LCD with exponent overflow, keyboard input.
+- **LED Могой** — snake on a 28×16 LED board (glowing dots), arrows / WASD / on-screen pad, no walls (it
+  comes back in on the opposite side), only its own body ends the game, speeds up as it grows,
+  best score remembered.
+- **Голограм** — a projector on the right with a rotating translucent panel; the profile scrolls on it.
+- **start** — full-screen matrix, green on black. Left: the same introduction and career story in
+  Mongolian script (Noto Sans Mongolian, converted from the Cyrillic text by rules — an approximation
+  of the classical spelling), kept **vertical**: every sentence is a column written top to bottom and
+  the row of columns glides from right to left without blinking. Right: the Cyrillic text crawls from
+  the bottom up into space on a tilted plane. Esc or ✕ closes it.
+
+Validation: `node --test tests/xp.test.cjs`.
 
 ## Project art (all templates)
 

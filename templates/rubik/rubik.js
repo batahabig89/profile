@@ -280,7 +280,7 @@
        Space background — blocky Minecraft style
        ===================================================================== */
 
-    function initSpace(canvas, root, getScroll, getProgress) {
+    function initSpace(canvas, root, getScroll, getProgress, opts) {   // opts.instant: start already in the world (no descent from space)
         var ctx = canvas.getContext('2d');
         var w = 0, h = 0, dpr = 1;
         var speed = REDUCED ? 0.25 : 1;
@@ -513,7 +513,7 @@
         }
 
         /* ---- the descent: the Earth rises, the sky turns blue, a blocky Minecraft world appears ---- */
-        var prog = 0;
+        var prog = opts && opts.instant ? getProgress() : 0;
         function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
         function vnoise(x, y, sd) {
             var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
@@ -957,7 +957,8 @@
 
             world.far = far; world.near = near; world.mask = mask; world.tmp = document.createElement('canvas'); world.tmp.width = cwid; world.tmp.height = chei;
             var mk = function (kind, x0, x1, zz) { return { kind: kind, x0: x0, x1: x1, x: rand(x0, x1), z: zz, dir: Math.random() < 0.5 ? -1 : 1, face: 1, t: rand(0.5, 4), sp: rand(0.35, 0.7), ph: rand(0, 6) }; };
-            world.animals = [mk('sheep', -2.5, 6, 29.3), mk('sheep', -2.5, 6, 30.5), mk('goat', -2.5, 6, 29.9), mk('camel', 1.5, 6.4, 31.9), mk('bear', 12.6, 18, 24.4)];
+            world.animals = [mk('sheep', -2.5, 6, 29.3), mk('sheep', -2.5, 6, 30.5), mk('goat', -2.5, 6, 29.9), mk('camel', 1.5, 6.4, 31.9), mk('bear', 12.6, 18, 24.4),
+                mk('horse', 14, 24, 40), mk('horseWhite', 15, 25, 42.5), mk('horse', 13, 22, 45)];           // a small herd of horses grazing beyond the river
         }
 
         // animal models (blocks, facing +x): [x, y, z, sx, sy, sz, colour]
@@ -978,6 +979,15 @@
         };
 
         MODELS.cub = { s: 0.6, legs: MODELS.bear.legs, lw: MODELS.bear.lw, lh: MODELS.bear.lh, lc: MODELS.bear.lc, parts: MODELS.bear.parts };      // a mazaalai cub
+        // Mongolian horses: a bay and a white one (body, neck, head, muzzle, mane, ears, tail, eye)
+        function horseModel(body, dark) {
+            return { s: 1.0, legs: [[-0.95, -0.38], [-0.95, 0.12], [0.75, -0.38], [0.75, 0.12]], lw: 0.24, lh: 1.25, lc: dark,
+                parts: [[-1.15, 1.25, -0.45, 2.3, 0.95, 0.9, body], [0.95, 1.75, -0.28, 0.55, 1.0, 0.56, body], [1.2, 2.45, -0.3, 0.95, 0.5, 0.6, body],
+                    [2.05, 2.42, -0.22, 0.3, 0.38, 0.44, dark], [0.9, 2.15, -0.06, 0.55, 0.85, 0.12, dark], [1.3, 2.95, -0.25, 0.12, 0.25, 0.12, dark],
+                    [1.3, 2.95, 0.13, 0.12, 0.25, 0.12, dark], [-1.35, 1.15, -0.08, 0.22, 1.0, 0.2, dark], [1.7, 2.65, -0.32, 0.09, 0.09, 0.05, '#111111']] };
+        }
+        MODELS.horse = horseModel('#8b5a2b', '#3b2412');
+        MODELS.horseWhite = horseModel('#ece7dc', '#8f8a80');
 
         // dynamic things, drawn every frame between the two static layers
         function entList(dt) {
@@ -2254,5 +2264,5 @@
     }
 
     window.ProfileTemplates = window.ProfileTemplates || {};
-    window.ProfileTemplates.rubik = { render: render };
+    window.ProfileTemplates.rubik = { render: render, initSpace: initSpace };   // initSpace: the animated sky + blocky world, reused as the XP desktop wallpaper
 })();
