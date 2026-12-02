@@ -171,3 +171,5 @@ html[data-template="xp"] .template-switcher{left:auto;right:10px;bottom:48px;top
   .xp-start{font-size:17px;padding-right:16px}
   .xp-task span{display:none}
 }
+/* the switcher sits bottom-right above the taskbar, so on narrow screens its panel and list open upwards */
+@media(max-width:1024px){html[data-template="xp"] .template-panel{top:auto;bottom:44px;left:auto;right:0;transform:translateY(6px)}html[data-template="xp"] .template-switcher.open .template-panel{transform:none}html[data-template="xp"] .ts-btn{white-space:nowrap}html[data-template="xp"] .ts-list{top:auto;bottom:calc(100% + 40px);left:auto;right:0;max-height:calc(100vh - 200px);max-height:calc(100dvh - 200px);overflow:auto}}

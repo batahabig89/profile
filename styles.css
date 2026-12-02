@@ -1998,6 +1998,10 @@ html[data-template]:not([data-template="code"]) .burn-layer { display: none; }
 .pv-kv dd { margin: 0; color: #d4d4d4; word-break: break-word; }
 .pv-kv a { color: #ce9178; text-decoration: none; }
 .pv-kv a:hover { text-decoration: underline; }
+/* email & phone stay blurred until hovered, focused or tapped, like every other template */
+.pv-secret span { display: inline-block; filter: blur(5px); transition: filter 0.2s; }
+.pv-secret:focus-visible span, .pv-secret:active span { filter: none; }
+@media (hover: hover) { .pv-secret:hover span { filter: none; } }
 .pv-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .pv-chip { display: inline-block; font-size: 11px; line-height: 1.4; padding: 2px 8px; border-radius: 999px; border: 1px solid #30363d; color: #c9d1d9; background: rgba(13, 17, 23, 0.7); }
 .pv-chip-dim { color: #8b949e; }

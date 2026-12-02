@@ -29,6 +29,7 @@ If you prefer to use the separate JSON file approach:
 profile_page/
 ├── index.html              # Main HTML file
 ├── styles.css              # All CSS styling
+├── glass.css               # Shared Apple-style glass layer (loads after every template's CSS)
 ├── script.js               # JavaScript with embedded data (default)
 ├── script-server.js        # JavaScript that loads from JSON file
 ├── profile-data.json       # Profile data in JSON format
@@ -552,16 +553,25 @@ Mega Sumo robots on a top-down Ø1.5 m dohyo (black, 5 cm white rim):
   (x = [∫e, e], gains from the discrete Riccati equation) → force → torque → duty with back-EMF feed-forward,
   traction and current limits. Odometry: gyro heading, encoder speed fused with the accelerometer (only the
   accelerometer while touching, since the wheels slip in a push), corrected each time a corner first sees the rim.
+- **IMU (ICM-42688)** — used like the mini-sumo firmware: each gyro has its own offset, measured in the first
+  0.5 s of the 5 s wait while the motors are off and the robot stands still, then subtracted. Pitch / roll by a
+  complementary filter (the wheels' own acceleration is taken out first, the accelerometer is trusted only near
+  1 g), so a blade under a side or the back is felt as a tilt (lifted > 8° for 40 ms). A hit is acceleration the
+  wheels did not make (> 3 g) with the attacker's direction; our own hard braking is not taken for one.
+  The HUD shows pitch / roll (⛏ when lifted), the last hit and the measured gyro bias.
 - **Tactics** — Шууд дайралт (charge), Ирмэг тойрох (circle near the rim, attack from the side), 8 / ∞ зайлалт
   (lemniscate, dodge an approaching robot), Хажуугаас (arc to the flank), Матадор (wait, dodge, push from the side).
-  Common rules: 5 s start delay, rim → back off and turn, opponent in front → attack (full push while touching,
-  otherwise braking in time for the rim from odometry), side sensor → turn to it.
+  Common rules: 5 s start delay, rim → back off and turn, **lifted → get off the blade and turn 90° away by the
+  gyro**, opponent in front → attack (full push while touching, otherwise braking in time for the rim from
+  odometry), **hit from the side or the back with nothing in view → turn by the gyro to face the attacker**,
+  side sensor → **turn 90° to it by the gyro** (slows down near the target, ±4°); the flank opening arc ends at 64°
+  by the gyro instead of after a fixed time.
 - **🧪** runs every tactic against every tactic from four start poses (100 bouts, headless) and shows the win
   matrix and a ranking. Playback 0.02×–1×, IR beams 📡 and the robot's own pose estimate 👻.
 - **Console** — log (state changes with the sensor readings that caused them, contacts, blade, 40 Hz telemetry),
   pseudo-code (current lines highlighted) and STM32G474 firmware generated from the current settings:
   `sumo.h`, `main.c`, `motor.c` (DRV8701, 20 kHz PWM, encoders, current), `sensors.c` (IR pulse width, line
-  analog watchdog), `odometry.c`, `control.c` (PID, LQR, Riccati), `tactics.c`, `log.c` (1 kHz binary frames).
+  analog watchdog), `imu.c` (ICM-42688: calibration, tilt, lift, hits), `odometry.c`, `control.c` (PID, LQR, Riccati), `tactics.c`, `log.c` (1 kHz binary frames).
   The speed chart v(t) with the 200 ms and 7.5 m/s guides sits in the profile column.
 
 Validation: `node --test tests/sumo.test.cjs`.
@@ -591,6 +601,25 @@ minimised to the taskbar, maximised (double-click the title) and closed.
   the bottom up into space on a tilted plane. Esc or ✕ closes it.
 
 Validation: `node --test tests/xp.test.cjs`.
+
+## Glass design (all templates)
+
+`glass.css` is one shared layer picked from five explored variants (light liquid glass, dark
+vibrancy, tinted glass, chrome-only glass, layered depth) and mixed into one:
+
+- **Floating controls** (the template switcher, segmented tabs): smoky liquid glass with a light
+  top edge; the chosen item is a white pill.
+- **Content panels** (profile cards, consoles, HUDs): dark translucent glass that stays readable
+  over any scene; numbers sit in darker wells.
+- Each template keeps its own fonts, art and colours; glass is only added where it helps
+  reading — scenes, games, simulations and the XP windows are left as they are.
+- Robot Lab keeps its layout and button colours (sky = selected, green = start, yellow =
+  enlarge); its panels become floating glass and the simulation picker one segmented control.
+- `script.js` inserts each template stylesheet *before* `glass.css`, so glass rules win with
+  the same selector. Template classes are prefixed with `:where(html[data-template="…"])`
+  (zero specificity), so the template's own stronger rules still apply.
+- Code Editor: email and phone are now blurred until hovered/tapped, like the other templates.
+  The phone menu button (☰) shows its three lines again.
 
 ## Project art (all templates)
 

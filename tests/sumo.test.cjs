@@ -98,10 +98,77 @@ test('tactics tournament covers every pair and start pose', () => {
 
 test('firmware: generated header carries the chosen gear, motors and LQR gains; every file is C', () => {
     const files = S.firmware({...S.DEFAULTS, gear: 2.5, perWheel: 1});
-    assert.deepEqual([...files.map(f => f.file)], ['sumo.h', 'main.c', 'motor.c', 'sensors.c', 'odometry.c', 'control.c', 'tactics.c', 'log.c']);
+    assert.deepEqual([...files.map(f => f.file)], ['sumo.h', 'main.c', 'motor.c', 'sensors.c', 'imu.c', 'odometry.c', 'control.c', 'tactics.c', 'log.c']);
     const h = files[0].code;
     assert.match(h, /#define GEAR\s+2\.500f/);
     assert.match(h, /#define MOTORS_PER_WHEEL\s+1/);
     assert.match(h, new RegExp(`#define LQR_K1\\s+${S.LQR.K[1].toFixed(3)}f`));
     for (const f of files) { assert(!/\$\{|undefined|NaN/.test(f.code), f.file); assert(f.code.split('{').length === f.code.split('}').length, `${f.file} braces`); }
+});
+
+const quiet = () => ({ir: {FL: null, FC: null, FR: null, L: null, R: null}, line: [false, false, false, false]});
+const brainAt = (th = 0) => { const br = S.createBrain({tactic: 'charge'}, {x: 0, y: 0, th}, {x: 0.4, y: 0, th: Math.PI}, 0, () => 0.3); br.state = 'SEARCH'; return br; };
+
+test('IMU: the gyro bias is measured while the robots stand still in the 5 s wait (motors off)', () => {
+    const m = S.createMatch({A: {tactic: 'charge'}, B: {tactic: 'flank'}, start: 'side', seed: 7, delay: 5});
+    assert(m.bots.every(b => b.gBias !== 0), 'each gyro has an offset');
+    for (let i = 0; i < 0.6 / S.PHYS.dt; i++) S.stepMatch(m);
+    for (const b of m.bots) {
+        assert(b.brain.imu.done);
+        assert(Math.abs(b.brain.imu.bias - b.gBias) < 2e-4, `${b.id}: ${b.brain.imu.bias} vs ${b.gBias}`);
+        assert(Math.abs(b.w) < 1e-9, 'not turning while waiting');
+    }
+    assert(m.log.some(l => l.text.includes('IMU тохируулга')));
+});
+
+test('IMU: tilt from gravity marks a lift after 40 ms; the robot\'s own hard acceleration is neither a lift nor a hit', () => {
+    const h = 0.001, G = 9.81;
+    const br = brainAt(); br.delay = 0;
+    for (let i = 0; i < 80; i++) S.imuStep(br, {gz: 0, gp: 0, gr: 0, ax: 5 * G, ay: 0, az: G, vEnc: 5 * G * (i + 1) * h}, h, 1 + i * h);   // 5 g of our own
+    assert(!br.imu.lifted && !br.imu.hit && Math.abs(br.imu.pitch) < 0.01, 'own acceleration');
+    const roll = 14 / 180 * Math.PI, gr = roll / 0.03;
+    let liftedAt = null;
+    for (let i = 0; i < 120; i++) {
+        const r = i < 30 ? gr * (i + 1) * h : roll, rate = i < 30 ? gr : 0;
+        S.imuStep(br, {gz: 0, gp: 0, gr: rate, ax: 0, ay: G * Math.sin(r), az: G * Math.cos(r), vEnc: 5 * G * 0.08}, h, 2 + i * h);
+        if (br.imu.lifted && liftedAt == null) liftedAt = i;
+    }
+    assert(liftedAt != null && liftedAt > 30 && liftedAt < 90, `lift seen after ${liftedAt} ms`);
+    assert(br.imu.roll > 0.2, 'left side up');
+});
+
+test('tactics: lifted → back off and turn away by the gyro; hit from behind → turn to face it; side IR → gyro 90°', () => {
+    const p = S.hw(S.DEFAULTS);
+    // lifted on the left side
+    let br = brainAt(0); br.imu.lifted = true; br.imu.roll = 0.25; br.imu.pitch = 0;
+    let r = S.think(br, quiet(), p, 1.0);
+    assert.equal(br.state, 'UNLIFT'); assert(r.v < 0, 'backs off the blade first');
+    assert(Math.abs(br.unl.target + Math.PI / 2) < 1e-9, 'then turns away (right) by 90°');
+    br.imu.lifted = false; br.est.th = br.unl.target;
+    r = S.think(br, quiet(), p, 1.07);
+    assert.equal(br.state, 'SEARCH', 'heading reached → search again');
+    // a hit from behind with nothing in view
+    br = brainAt(0); br.imu.hit = {t: 2, g: 6, from: Math.PI * 0.95, brake: false};
+    r = S.think(br, quiet(), p, 2.01);
+    assert.equal(br.state, 'FACE'); assert(Math.abs(r.w) > 0 && r.v === 0);
+    br.est.th = br.face.target; S.think(br, quiet(), p, 2.02);
+    assert.equal(br.state, 'SEARCH');
+    // the same push while we were braking hard is our own: ignored
+    br = brainAt(0); br.imu.hit = {t: 3, g: 6, from: Math.PI, brake: true};
+    S.think(br, quiet(), p, 3.01);
+    assert.notEqual(br.state, 'FACE');
+    // side IR: a 90° gyro turn, slowing down near the target
+    br = brainAt(0.3); const s = quiet(); s.ir.L = 0.3;
+    r = S.think(br, s, p, 4);
+    assert.equal(br.state, 'TURN'); assert(Math.abs(br.turnTarget - (0.3 + Math.PI / 2)) < 1e-9); assert(r.w > 0);
+    br.est.th = br.turnTarget - 0.2; const slow = S.think(br, quiet(), p, 4.05).w;
+    assert(slow > 0 && slow < r.w, 'slower close to the target');
+});
+
+test('firmware: imu.c calibrates in the 5 s wait and the tactics use lift, hits and gyro turns', () => {
+    const files = Object.fromEntries(S.firmware(S.DEFAULTS).map(f => [f.file, f.code]));
+    assert.match(files['imu.c'], /void imu_calibrate\(void\)/); assert.match(files['imu.c'], /IMU_IMPACT_G/);
+    assert.match(files['main.c'], /imu_calibrate\(\);/); assert.match(files['main.c'], /tactic_step\(&s, odo_pose\(\), &imu,/);
+    for (const k of ['ST_UNLIFT', 'ST_FACE', 'turn_to(p, unl_target', 'turn_to(p, face_target', 'turn_to(p, turn_target', 'FLANK_ARC_RAD']) assert(files['tactics.c'].includes(k), k);
+    assert(!files['odometry.c'].includes('icm_read16'), 'the ICM-42688 code lives in imu.c');
 });

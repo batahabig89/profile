@@ -1,5 +1,5 @@
 /* Keep ?v= in sync with index.html (cache-bust on GitHub Pages) */
-var ASSET_VER = '175';
+var ASSET_VER = '178';
 
 // Selectable page templates. "code" is the built-in editor look; others load their own CSS/JS
 // and register a renderer on window.ProfileTemplates[name].
@@ -158,7 +158,8 @@ function loadTemplateAssets(name) {
         link.href = withVer(t.css);
         link.onload = resolve;
         link.onerror = () => reject(new Error('Failed to load ' + t.css));
-        document.head.appendChild(link);
+        const glass = document.getElementById('glassCss');
+        if (glass) document.head.insertBefore(link, glass); else document.head.appendChild(link);
     });
     const js = new Promise((resolve, reject) => {
         const script = document.createElement('script');
@@ -364,8 +365,8 @@ function renderLeftPanel(data) {
         <div class="pv-block" id="code-info">
             <div class="pv-block-title">// contact</div>
             <dl class="pv-kv">
-                <dt>email</dt><dd><a href="mailto:${pvEsc(info.email)}">${pvEsc(info.email)}</a></dd>
-                <dt>phone</dt><dd>${pvEsc(info.phone)}</dd>
+                <dt>email</dt><dd><a class="pv-secret" href="mailto:${pvEsc(info.email)}" title="Хулганаа аваачиж харна"><span>${pvEsc(info.email)}</span></a></dd>
+                <dt>phone</dt><dd><a class="pv-secret" href="tel:${pvEsc(String(info.phone || '').replace(/\s+/g, ''))}" title="Хулганаа аваачиж харна"><span>${pvEsc(info.phone)}</span></a></dd>
                 <dt>location</dt><dd>${pvEsc((info.location || []).slice(0, 2).join(', '))}</dd>
                 ${info.age != null ? `<dt>age</dt><dd>${pvEsc(info.age)}</dd>` : ''}
                 <dt>license</dt><dd>${info.vehicleLicense ? 'yes' : 'no'}</dd>

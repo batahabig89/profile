@@ -17,6 +17,11 @@
     // the front blade (wedge) gets under a side / back face: the lifted robot keeps only part of its grip
     const LIFT = {side: 0.35, front: 0.12};
     const SENS = {range: 0.8, latency: 0.002, noise: 0.003};
+    // IMU (ICM-42688), used like the mini-sumo firmware: the gyro bias is measured while the robot stands still in the
+    // 5 s wait, tilt from gravity shows a blade lifting us, the accelerometer feels hits the wheels did not make,
+    // and turns go by gyro angle instead of by time
+    const IMU = {bias: 0.03, calT: 0.5, liftTilt: 40, tiltDeg: 8, tiltT: 0.04, impactG: 3, impactHold: 0.12, faceMin: 35 / R2D,
+        turnTol: 4 / R2D, turnKp: 9, turnMin: 4, turnT: 0.3, flankArc: 1.12};
     // opponent IR sensors on three sides (body frame: x forward, y left), 2 ms response
     const IR = [
         {id: 'FL', x: 0.1, y: 0.05, a: 10 / R2D, name: 'урд-зүүн'},
@@ -38,7 +43,7 @@
         matador: {label: 'Матадор', hint: 'Байрандаа хүлээнэ; хурдан ойртвол хажуу тийш зайлж, ард/хажуунаас нь түлхэнэ'}
     };
     const STARTS = {face: 'Нүүр тулсан', side: 'Хажуулдаа', back: 'Ар араасаа', random: 'Санамсаргүй'};
-    const STATE_MN = {WAIT: 'Хүлээх (5 с)', SEARCH: 'Хайх', ATTACK: 'Дайрах', AIM: 'Онилох', TURN: 'Эргэх', DODGE: 'Зайлах', ESCAPE: 'Ирмэгээс зугтах', TEST: 'Хурдны тест', OUT: 'Гарсан'};
+    const STATE_MN = {WAIT: 'Хүлээх (5 с)', SEARCH: 'Хайх', ATTACK: 'Дайрах', AIM: 'Онилох', TURN: 'Эргэх', DODGE: 'Зайлах', ESCAPE: 'Ирмэгээс зугтах', UNLIFT: 'Өргөгдсөн — гарах', FACE: 'Цохилт — эргэх', TEST: 'Хурдны тест', OUT: 'Гарсан'};
     const TARGET = {time: 0.2, dist: RING.R * 2 - BOT.size, full: RING.R * 2};   // edge to edge on the dohyo = 1.3 m, diameter 1.5 m
     const PID = {kp: 0.3, ki: 4, iMax: 0.05};
     const LQR_W = 2 * Math.PI * 10;
@@ -187,7 +192,8 @@
         return {tactic: cfg.tactic, ctrl: cfg.ctrl || 'lqr', state: 'WAIT', since: 0, delay, rng,
             est: {...start}, oppStart, hist: [], spin: cfg.dir || 1, dir: cfg.dir || 1, flipAt: 0, ls: null,
             lastSeen: -1, lastSide: 0, pi: [0, 0], zv: 0, zw: 0, prevLine: [false, false, false, false], vEst: 0, vLat: 0, approach: 0,
-            msgs: [], esc: null, brake: false, turnDir: 1, dodgeDir: 1};
+            msgs: [], esc: null, brake: false, turnDir: 1, dodgeDir: 1, turnTarget: null, unl: null, face: null, fk: null,
+            imu: {n: 0, sum: 0, bias: 0, done: false, logged: false, pitch: 0, roll: 0, tiltT: 0, lifted: false, hit: null, vEncPrev: 0}};
     }
     function go(br, st, t, why, extra) {
         if (br.state === st) return;
@@ -196,6 +202,33 @@
         br.msgs.push({from, to: st, why});
     }
     const cm = d => `${Math.round(d * 100)} см`;
+    // turn in place to a gyro heading: + = left; slows down near the target, done within IMU.turnTol
+    function turnTo(e, target, W) {
+        const err = wrap(target - e.th), done = Math.abs(err) < IMU.turnTol;
+        return {v: 0, w: done ? 0 : Math.sign(err) * clamp(Math.abs(err) * IMU.turnKp, IMU.turnMin, W), done};
+    }
+    // IMU at 1 kHz: gyro bias in the 5 s wait, pitch/roll (complementary filter), lift, gravity-free acceleration, hits
+    function imuStep(br, raw, h, t) {
+        const u = br.imu;
+        if (t < br.delay) {                                   // standing still: average the gyro (imu_calibrate)
+            if (t < IMU.calT) { u.sum += raw.gz; u.n++; } else if (!u.done) { u.bias = u.n ? u.sum / u.n : 0; u.done = true; }
+        }
+        const gz = raw.gz - (u.done ? u.bias : 0);
+        // a Mega Sumo accelerates at many g: take the wheels' own acceleration out before reading gravity, and trust
+        // the accelerometer only when what is left is about 1 g; otherwise the gyro alone carries the tilt
+        const aW = (raw.vEnc - u.vEncPrev) / h; u.vEncPrev = raw.vEnc;
+        const gx = raw.ax - aW, norm = Math.hypot(gx, raw.ay, raw.az) / G0, k = Math.abs(norm - 1) < 0.05 ? 0.98 : 1;
+        u.pitch = k * (u.pitch + raw.gp * h) + (1 - k) * Math.atan2(gx, raw.az);
+        u.roll = k * (u.roll + raw.gr * h) + (1 - k) * Math.atan2(raw.ay, raw.az);
+        const lim = IMU.tiltDeg / R2D, tilted = Math.abs(u.pitch) > lim || Math.abs(u.roll) > lim, level = Math.abs(u.pitch) < lim * 0.6 && Math.abs(u.roll) < lim * 0.6;
+        u.tiltT = tilted ? u.tiltT + h : level ? 0 : u.tiltT;
+        u.lifted = u.tiltT >= IMU.tiltT;
+        const linF = raw.ax - G0 * Math.sin(u.pitch), linL = raw.ay - G0 * Math.sin(u.roll);
+        // a hit = acceleration the wheels did not make; we are thrown away from the attacker
+        const rf = linF - aW, rl = linL, g = Math.hypot(rf, rl) / G0;
+        if (t >= br.delay && g > IMU.impactG && (!u.hit || t - u.hit.t > IMU.impactHold)) u.hit = {t, g, from: Math.atan2(-rl, -rf), brake: !!br.braking};
+        return {gz, linF, linL};
+    }
     function think(br, s, p, t) {
         const vmax = 0.96 * p.vnl, W = 22, ir = s.ir, L = s.line, e = br.est;
         const front = [ir.FL, ir.FC, ir.FR].filter(d => d != null), dF = front.length ? Math.min(...front) : null;
@@ -222,10 +255,25 @@
                 go(br, 'SEARCH', t, 'ирмэгээс холдов');
             }
         }
+        // 1b) lifted by a blade (IMU tilt > 8° for 40 ms): get off it and turn away — the mini-sumo rule
+        const u = br.imu;
+        if (u.lifted && br.state !== 'UNLIFT' && br.state !== 'ESCAPE') {
+            const sideways = Math.abs(u.roll) >= Math.abs(u.pitch), back = !sideways && u.pitch < 0;
+            const turn = sideways ? -Math.sign(u.roll) * Math.PI / 2 : back ? Math.PI : (br.rng() < 0.5 ? 1 : -1) * Math.PI / 2;
+            go(br, 'UNLIFT', t, `IMU: ${sideways ? (u.roll > 0 ? 'зүүн' : 'баруун') + ' тал' : back ? 'ар тал' : 'урд тал'} өргөгдөв ${(Math.max(Math.abs(u.pitch), Math.abs(u.roll)) * R2D).toFixed(0)}°`,
+                {unl: {t0: t, dir: back ? 1 : -1, target: wrap(e.th + turn), phase: 0}});
+        }
+        if (br.state === 'UNLIFT') {
+            const x = br.unl;
+            if (x.phase === 0) { if (t - x.t0 < 0.06) return {v: x.dir * 0.6 * vmax, w: 0}; x.phase = 1; x.t1 = t; }
+            const r = turnTo(e, x.target, W);
+            if (!r.done && t - x.t1 < IMU.turnT) return r;
+            go(br, 'SEARCH', t, 'өргөлтөөс гарав');
+        }
         // 2) dodging: a quick arc to the side with more room, then turn back into the opponent's side
         if (br.state === 'DODGE') {
             if (t - br.since < 0.09) return {v: 0.5 * vmax, w: br.dodgeDir * W};
-            go(br, 'TURN', t, 'хажуунаас нь орох', {turnDir: -br.dodgeDir});
+            go(br, 'TURN', t, 'хажуунаас нь орох', {turnDir: -br.dodgeDir, turnTarget: null});
         }
         // 3) opponent in front
         if (dF != null) {
@@ -254,10 +302,28 @@
             go(br, 'SEARCH', t, 'зорилт алдагдав');
         }
         if (br.state === 'AIM') go(br, 'SEARCH', t, 'зорилт алдагдав');
-        // 4) side sensor → turn towards it
-        if ((ir.L != null || ir.R != null) && br.state !== 'TURN') go(br, 'TURN', t, `хажуу IR: ${ir.L != null ? 'зүүн ' + cm(ir.L) : 'баруун ' + cm(ir.R)}`, {turnDir: ir.L != null ? 1 : -1});
+        // 4) hit from the side or the back with nothing in view (no IR there): turn by the gyro to face the attacker
+        // our own hard braking (wheels slower than the body) reads like a push from behind: not a hit
+        const ownBrake = u.hit && u.hit.brake && Math.abs(u.hit.from) > 2.5;
+        if (u.hit && t - u.hit.t < 0.15 && Math.abs(u.hit.from) > IMU.faceMin && !ownBrake && ir.L == null && ir.R == null && br.state !== 'FACE') {
+            go(br, 'FACE', t, `IMU: цохилт ${u.hit.g.toFixed(1)} g, ${Math.round(u.hit.from * R2D)}° талаас → эргэнэ`, {face: {target: wrap(e.th + u.hit.from)}});
+            u.hit = null;
+        }
+        if (br.state === 'FACE') {
+            const r = turnTo(e, br.face.target, W);
+            if (!r.done && t - br.since < IMU.turnT) return r;
+            go(br, 'SEARCH', t, 'эргэж дуусав — юу ч харагдсангүй');
+        }
+        // 5) side sensor → turn 90° towards it by the gyro (after a dodge: the old timed turn)
+        if ((ir.L != null || ir.R != null) && br.state !== 'TURN') {
+            const d = ir.L != null ? 1 : -1;
+            go(br, 'TURN', t, `хажуу IR: ${ir.L != null ? 'зүүн ' + cm(ir.L) : 'баруун ' + cm(ir.R)} → gyro ${d > 0 ? '+' : '−'}90°`, {turnDir: d, turnTarget: wrap(e.th + d * Math.PI / 2)});
+        }
         if (br.state === 'TURN') {
-            if (t - br.since < 0.22) return {v: 0, w: br.turnDir * W};
+            if (br.turnTarget != null) {
+                const r = turnTo(e, br.turnTarget, W);
+                if (!r.done && t - br.since < IMU.turnT) return r;
+            } else if (t - br.since < 0.22) return {v: 0, w: br.turnDir * W};
             go(br, 'SEARCH', t, 'юу ч харагдсангүй');
         }
         if (br.state !== 'SEARCH') go(br, 'SEARCH', t, TACTICS[br.tactic].label);
@@ -281,11 +347,14 @@
                 const q = lem(br.ls);
                 return lim(toward(q.x, q.y, 3.2));
             }
-            case 'flank':
-                if (tt < 0.16) return {v: 2.5, w: br.dir * 7};
-                if (tt < 0.30) return lim({v: 3, w: 0});
-                if (tt < 0.9) return lim(toward(br.oppStart.x, br.oppStart.y, 2.5));
+            case 'flank': {                                   // the opening arc ends at 64° by the gyro, not after a fixed time
+                if (!br.fk) br.fk = {th0: e.th, arcEnd: null};
+                if (br.fk.arcEnd == null) { if (Math.abs(wrap(e.th - br.fk.th0)) < IMU.flankArc && tt < 0.3) return {v: 2.5, w: br.dir * 7}; br.fk.arcEnd = tt; }
+                const s2 = tt - br.fk.arcEnd;
+                if (s2 < 0.14) return lim({v: 3, w: 0});
+                if (s2 < 0.74) return lim(toward(br.oppStart.x, br.oppStart.y, 2.5));
                 return spin(12);
+            }
             default:
                 return spin(6);
         }
@@ -319,7 +388,7 @@
     const NAMES = {A: 'Цэнхэр', B: 'Улаан'};
     function createBot(id, pose, cfg, oppStart, delay, rng) {
         return {id, name: NAMES[id], x: pose.x, y: pose.y, th: pose.th, vx: 0, vy: 0, w: 0, wh: [0, 0], u: [0, 0], tm: [0, 0], slip: [0, 0],
-            cfx: 0, cfy: 0, cmz: 0, vfPrev: 0, vlPrev: 0, lift: 0, blade: rng(), out: false, lineNow: [false, false, false, false], lineLatch: [false, false, false, false], irQ: [], ir: {}, ref: {v: 0, w: 0},
+            cfx: 0, cfy: 0, cmz: 0, vfPrev: 0, vlPrev: 0, lift: 0, gBias: 0, tp: 0, tr: 0, tpT: 0, trT: 0, tpPrev: 0, trPrev: 0, blade: rng(), out: false, lineNow: [false, false, false, false], lineLatch: [false, false, false, false], irQ: [], ir: {}, ref: {v: 0, w: 0},
             trail: [], brain: createBrain(cfg, pose, oppStart, delay, rng)};
     }
     function createMatch(o = {}) {
@@ -335,6 +404,7 @@
             if (!o.solo) m.bots.push(createBot('B', poses[1], {...(o.B || {tactic: 'charge'}), dir: dir()}, poses[0], delay, rng));
         }
         if (m.test && m.bots[0]) m.bots[0].lineNow = lineState(m.bots[0]);
+        if (delay >= IMU.calT) for (const b of m.bots) b.gBias = (rng() * 2 - 1) * IMU.bias;   // each gyro has its own offset
         return m;
     }
     const RIN2 = (RING.R - RING.rim) ** 2;
@@ -359,14 +429,20 @@
             const v = b.irQ[0];
             b.ir = {FL: v[0], FC: v[1], FR: v[2], L: v[3], R: v[4]};
             const line = b.lineLatch.slice(); b.lineLatch = b.lineNow.slice();
-            const br = b.brain, enc = b.wh.slice(), gyro = b.w + gauss(m.rng) * 0.002, e = br.est;
+            const br = b.brain, enc = b.wh.slice(), e = br.est;
             // speed: encoders fused with the accelerometer (body frame, ω×v removed). In contact (any IR < 4 cm) the wheels
             // slip and the robot can be shoved sideways, so only the accelerometer is integrated; otherwise the encoder
             // speed pulls it back within 20 ms and the sideways speed decays to 0 (wheels do not slide sideways).
             const cs = Math.cos(b.th), sn = Math.sin(b.th), vf = b.vx * cs + b.vy * sn, vl = -b.vx * sn + b.vy * cs;
-            const ax = (vf - b.vfPrev) / h + gauss(m.rng) * 0.05, ay = (vl - b.vlPrev) / h + gauss(m.rng) * 0.05;
-            b.vfPrev = vf; b.vlPrev = vl;
-            const vEnc = p.r * (enc[0] + enc[1]) / 2, touching = IR.some(sn2 => b.ir[sn2.id] != null && b.ir[sn2.id] < 0.04), vp = br.vEst + ax * h;
+            // ICM-42688: gyro (with its offset), tilt rates, accelerometer = motion + gravity of the tilt (ω×v removed)
+            const imuRaw = {gz: b.w + b.gBias + gauss(m.rng) * 0.002, gp: (b.tp - b.tpPrev) / h, gr: (b.tr - b.trPrev) / h,
+                ax: (vf - b.vfPrev) / h + G0 * Math.sin(b.tp) + gauss(m.rng) * 0.05, ay: (vl - b.vlPrev) / h + G0 * Math.sin(b.tr) + gauss(m.rng) * 0.05,
+                az: G0 * Math.cos(b.tp) * Math.cos(b.tr), vEnc: p.r * (enc[0] + enc[1]) / 2};
+            b.vfPrev = vf; b.vlPrev = vl; b.tpPrev = b.tp; b.trPrev = b.tr;
+            br.braking = b.ref.v < br.vEst - 0.5;              // the last command was slowing us down hard
+            const im = imuStep(br, imuRaw, h, m.t), gyro = im.gz, ax = im.linF, ay = im.linL;
+            if (br.imu.done && !br.imu.logged) { br.imu.logged = true; mlog(m, `🧭 ${b.name}: IMU тохируулга — gyro bias ${(br.imu.bias * R2D).toFixed(2)} °/с хэмжиж хасав (бодит ${(b.gBias * R2D).toFixed(2)} °/с)`, 'note'); }
+            const vEnc = imuRaw.vEnc, touching = IR.some(sn2 => b.ir[sn2.id] != null && b.ir[sn2.id] < 0.04), vp = br.vEst + ax * h;
             br.vEst = touching ? vp : vp + h / 0.02 * (vEnc - vp);
             br.vLat = touching ? br.vLat + ay * h : br.vLat * (1 - h / 0.02);
             e.th += gyro * h; e.x += (br.vEst * Math.cos(e.th) - br.vLat * Math.sin(e.th)) * h; e.y += (br.vEst * Math.sin(e.th) + br.vLat * Math.cos(e.th)) * h;
@@ -377,15 +453,16 @@
             br.prevLine = line;
             const prev = br.state;
             b.ref = think(br, {ir: b.ir, line}, p, m.t);
-            b.u = drive(br, p, b.ref, enc, gyro, h);
-            for (const msg of br.msgs) mlog(m, `${b.name}: ${STATE_MN[msg.to] || msg.to}${msg.why ? ' — ' + msg.why : ''}`, msg.to === 'ATTACK' ? 'path' : msg.to === 'ESCAPE' ? 'verify' : msg.to === 'DODGE' || msg.to === 'TURN' ? 'turn' : 'move');
+            // the 5 s wait: motors off (the firmware starts its control loop only after it), so the gyro sees a still robot
+            if (br.state === 'WAIT') { b.u = [0, 0]; br.zv = br.zw = 0; br.pi = [0, 0]; } else b.u = drive(br, p, b.ref, enc, gyro, h);
+            for (const msg of br.msgs) mlog(m, `${b.name}: ${STATE_MN[msg.to] || msg.to}${msg.why ? ' — ' + msg.why : ''}`, msg.to === 'ATTACK' ? 'path' : msg.to === 'ESCAPE' || msg.to === 'UNLIFT' ? 'verify' : msg.to === 'DODGE' || msg.to === 'TURN' || msg.to === 'FACE' ? 'turn' : 'move');
             br.msgs = [];
             if (prev === 'WAIT' && br.state !== 'WAIT') mlog(m, `▶ ${b.name} хөдөлж эхлэв (${TACTICS[br.tactic] ? TACTICS[br.tactic].label : 'тест'} · ${br.ctrl.toUpperCase()})`, 'head');
         }
     }
     function physics(m, dt) {
         const p = m.p, live = m.bots.filter(b => !b.out);
-        for (const b of live) { b.cfx = 0; b.cfy = 0; b.cmz = 0; b.lift = 0; }
+        for (const b of live) { b.cfx = 0; b.cfy = 0; b.cmz = 0; b.lift = 0; b.tpT = 0; b.trT = 0; }
         if (live.length === 2) {
             const [A, B] = live, c = collide(A, B);
             if (c) {
@@ -403,6 +480,10 @@
                 const lifted = aFront && !bFront ? B : bFront && !aFront ? A : aFront && bFront ? (A.blade < B.blade ? B : A) : null;
                 if (lifted) {
                     lifted.lift = aFront && bFront ? LIFT.front : LIFT.side;
+                    // the lifted face tilts the robot: front/back → pitch, a side → roll (what its IMU will feel)
+                    const dx = lifted === A ? c.nx : -c.nx, dy = lifted === A ? c.ny : -c.ny, cl = Math.cos(lifted.th), sl = Math.sin(lifted.th);
+                    const lx = dx * cl + dy * sl, ly = -dx * sl + dy * cl, tilt = lifted.lift * IMU.liftTilt / R2D;
+                    if (Math.abs(lx) >= Math.abs(ly)) lifted.tpT = Math.sign(lx) * tilt; else lifted.trT = Math.sign(ly) * tilt;
                     const by = lifted === A ? B : A;
                     if (m.liftBy !== by.id + lifted.lift) { m.liftBy = by.id + lifted.lift; mlog(m, `⛏ ${by.name}-ийн ир ${lifted.name}-ийн ${aFront && bFront ? 'ирний доогуур (ир нь намхан)' : 'хажуу/ар талын доогуур'} орлоо → ${lifted.name}-ийн зүтгэх хүч −${Math.round(lifted.lift * 100)}%`, 'turn'); }
                 }
@@ -426,6 +507,7 @@
             const fx = Fx * c - Fy * s + b.cfx, fy = Fx * s + Fy * c + b.cfy;
             b.vx += dt * fx / BOT.mass; b.vy += dt * fy / BOT.mass; b.w += dt * (Mz + b.cmz) / p.I;
             b.x += dt * b.vx; b.y += dt * b.vy; b.th += dt * b.w; if (b.th > Math.PI) b.th -= TAU; else if (b.th < -Math.PI) b.th += TAU;
+            const kt = Math.min(1, dt / 0.03); b.tp += (b.tpT - b.tp) * kt; b.tr += (b.trT - b.tr) * kt;   // tilt follows within ~30 ms
             lineState(b, b.lineNow);
             for (let i = 0; i < 4; i++) b.lineLatch[i] = b.lineLatch[i] || b.lineNow[i];
         }
@@ -495,14 +577,14 @@
     // ---------- Pseudo-code ----------
     const BLOCKS = {loop: '1 кГц үндсэн давталт (TIM6)', tactic: 'Тактикийн төлөвийн машин', edge: 'Ирмэгийн хурдны хязгаар', pid: 'PID — дугуйн хурд', lqr: 'LQR — хурд ба эргэлтийн момент/чадлын удирдлага'};
     const CODE = {
-        loop: ['every 1 мс (TIM6):', '  ir[5]   ← IR зай (2 мс хоцролттой)', '  line[4] ← ADC watchdog-ийн түгжээ (цагаан хүрээ)', '  enc, gyro ← энкодер, ICM-42688', '  v ← accel + энкодер (хүрэлцэх үед зөвхөн accel);  θ ← gyro', '  pose ← odometry;  шугам → радиусыг засна', '  (v*, ω*) ← tactic(state, ir, line, pose)', '  (u_L, u_R) ← PID эсвэл LQR(v*, ω*)', '  PWM ← u;  log ← [t, state, v, ω, I, ir, line]'],
-        tactic: ['if t < 5 с: WAIT                          // дүрэм', 'if line[урд]: ESCAPE ← 70 мс ухрах, 135° эргэх', 'if line[хойд]: ESCAPE ← 60 мс урагш', 'if урд IR харвал:', '  if (8/∞ | Матадор) ойртолт > 1.2 м/с, d < 35 см: DODGE', '  Матадор: AIM 250 мс → ATTACK', '  ATTACK: v ← v_max, ω ← (FL − FR)·k', 'if хажуу IR харвал: TURN (220 мс) тийш нь', 'SEARCH Шууд: эсрэг эхлэл рүү 350 мс → эргэж хайна', 'SEARCH Ирмэг: r = 0.5 м тойрог, v = 3 м/с', 'SEARCH 8/∞: лемнискат a = 0.48 м, pure pursuit', 'SEARCH Хажуугаас: 50° нум → 0.3 м → эсрэг тал', 'SEARCH Матадор: байрандаа эргэлдэнэ'],
+        loop: ['every 1 мс (TIM6):', '  ir[5]   ← IR зай (2 мс хоцролттой)', '  line[4] ← ADC watchdog-ийн түгжээ (цагаан хүрээ)', '  enc, imu ← энкодер, ICM-42688 (gyro − bias, accel)', '  pitch, roll ← complementary;  hit ← accel − дугуйн хурдатгал', '  v ← accel + энкодер (хүрэлцэх үед зөвхөн accel);  θ ← gyro', '  pose ← odometry;  шугам → радиусыг засна', '  (v*, ω*) ← tactic(state, ir, line, pose, imu)', '  (u_L, u_R) ← PID эсвэл LQR(v*, ω*)', '  PWM ← u;  log ← [t, state, v, ω, I, ir, line]'],
+        tactic: ['if t < 5 с: WAIT;  0.5 с — gyro bias        // дүрэм', 'if line[урд]: ESCAPE ← 70 мс ухрах, 135° эргэх', 'if line[хойд]: ESCAPE ← 60 мс урагш', 'if IMU өргөгдсөн (> 8°, 40 мс): UNLIFT ← гарах, gyro 90° эргэх', 'if урд IR харвал:', '  if (8/∞ | Матадор) ойртолт > 1.2 м/с, d < 35 см: DODGE', '  Матадор: AIM 250 мс → ATTACK', '  ATTACK: v ← v_max, ω ← (FL − FR)·k', 'if цохилт > 3 g хажуу/араас (IR-гүй): FACE ← gyro-оор тийш', 'if хажуу IR харвал: TURN gyro ±90° (±4°)', 'SEARCH Шууд: эсрэг эхлэл рүү 350 мс → эргэж хайна', 'SEARCH Ирмэг: r = 0.5 м тойрог, v = 3 м/с', 'SEARCH 8/∞: лемнискат a = 0.48 м, pure pursuit', 'SEARCH Хажуугаас: gyro 64° нум → 0.3 м → эсрэг тал', 'SEARCH Матадор: байрандаа эргэлдэнэ'],
         edge: ['room ← урд ирмэгээс дотор хүрээ хүртэл (odometry)', 'a_br ← 0.75·μ·(m + соронз)·g / m', 'v_safe ← √(2·a_br·(room − 3 см))', 'if хүрч байна (< 4 см) эсвэл зорилт < room: v ← v_max', 'else v ← min(v, v_safe)      // түлхэх үед odometry гулсдаг'],
         pid: ['v_L,R* ← v* ∓ ω*·b', 'e ← v* − r·ω_enc', '∫e ← clamp(∫e + e·dt)', 'u ← v*/v₀ + Kp·e + Ki·∫e', 'u ← clamp(u, ω_m/ω₀ ± τ_max/M_s)   // гулсалт, гүйдэл'],
         lqr: ['x_v = [∫e_v, e_v],  x_ω = [∫e_ω, e_ω]', 'a ← −K·x_v;  α ← −K·x_ω            // K: Риккати', 'F ← (m + 2J_w/r²)·a + F_өнхрөх', 'M ← (I + 2J_w·b²/r²)·α', 'F_L,R ← F/2 ∓ M/(2b);  |F| ≤ 0.92·μ·N/2', 'τ ← F·r / (n·G·η);   |τ| ≤ k_t·I_max', 'u ← τ/M_s + ω_m/ω₀       // EMF нөхөлт → момент']
     };
-    const STATE_LINES = {WAIT: {tactic: [1]}, ESCAPE: {tactic: [2, 3]}, DODGE: {tactic: [4, 5]}, AIM: {tactic: [4, 6]}, ATTACK: {tactic: [4, 7], edge: [1, 2, 3, 4, 5]}, TURN: {tactic: [8]}, TEST: {}, OUT: {}};
-    const SEARCH_LINE = {charge: 9, edge: 10, eight: 11, flank: 12, matador: 13};
+    const STATE_LINES = {WAIT: {tactic: [1]}, ESCAPE: {tactic: [2, 3]}, UNLIFT: {tactic: [4]}, DODGE: {tactic: [5, 6]}, AIM: {tactic: [5, 7]}, ATTACK: {tactic: [5, 8], edge: [1, 2, 3, 4, 5]}, FACE: {tactic: [9]}, TURN: {tactic: [10]}, TEST: {}, OUT: {}};
+    const SEARCH_LINE = {charge: 11, edge: 12, eight: 13, flank: 14, matador: 15};
 
     // ---------- STM32 firmware ----------
     function firmware(o = {}) {
@@ -560,12 +642,33 @@
 #define LINE_N            4          /* corners FL, FR, RL, RR — QRE1113 */
 #define LINE_WHITE_ADC    1400       /* ADC below this = white rim */
 
-typedef enum { ST_WAIT, ST_SEARCH, ST_ATTACK, ST_AIM, ST_TURN, ST_DODGE, ST_ESCAPE } state_t;
+/* ---- IMU (ICM-42688), used like the mini-sumo firmware ---- */
+#define IMU_CAL_MS        500        /* gyro bias + board level, robot still in the 5 s wait */
+#define IMU_TILT_DEG      8.0f       /* lifted by a blade: tilt beyond this ... */
+#define IMU_TILT_MS       40         /* ... for this long */
+#define IMU_IMPACT_G      3.0f       /* hit = acceleration the wheels did not make */
+#define IMU_FACE_MIN_DEG  35.0f      /* only hits from the side or the back (the front has IR) */
+#define TURN_TOL_RAD      0.0698f    /* gyro turns: done within 4° */
+#define TURN_KP           9.0f       /* rad/s of turn rate per rad of error */
+#define TURN_MIN_W        4.0f
+#define TURN_TIMEOUT      0.3f       /* s */
+#define FLANK_ARC_RAD     1.12f      /* flank tactic: opening arc of 64° */
+
+typedef enum { ST_WAIT, ST_SEARCH, ST_ATTACK, ST_AIM, ST_TURN, ST_DODGE, ST_ESCAPE, ST_UNLIFT, ST_FACE } state_t;
 typedef enum { TAC_CHARGE, TAC_EDGE, TAC_EIGHT, TAC_FLANK, TAC_MATADOR } tactic_t;
 typedef enum { CTRL_PID, CTRL_LQR } ctrl_t;
 typedef struct { float x, y, th, v; } pose_t;
 typedef struct { float ir[IR_N]; uint8_t ir_ok; uint8_t line; } sense_t;   /* ir_ok bit i: sensor i sees the opponent */
 typedef struct { float v, w; } ref_t;
+typedef struct {                       /* IMU output each tick */
+    float gz;                          /* yaw rate, rad/s (bias removed)              */
+    float ax, ay;                      /* forward / sideways acceleration, m/s², gravity and ω×v removed */
+    float pitch, roll;                 /* rad, nose up / left side up = +             */
+    bool  lifted;                      /* tilt > IMU_TILT_DEG for IMU_TILT_MS          */
+    bool  hit, hit_brake;              /* a hit (and whether we were braking hard)    */
+    float hit_from, hit_g;             /* attacker direction (rad, 0 = front, + = left), strength (g) */
+    uint32_t hit_ms;
+} imu_t;
 
 extern TIM_HandleTypeDef htim1, htim2, htim3, htim6, htim15, htim16, htim17, htim4;
 extern ADC_HandleTypeDef hadc1, hadc2;
@@ -576,13 +679,13 @@ extern volatile uint32_t g_ms;
 void motor_init(void);  void motor_wheel_speed(float *wl, float *wr);
 void motor_set(float ul, float ur, float wl, float wr);  void motor_coast_all(void);  float motor_current(int wheel);
 void sensors_init(void);  void sensors_read(sense_t *s);
-void gyro_init(void);  float gyro_rate_z(void);
+void imu_init(void);  void imu_calibrate(void);  void imu_update(float wl, float wr, bool braking, imu_t *m);
 void odo_reset(const pose_t *p);  void odo_update(float wl, float wr, float gz, float ax, float ay, bool touching, uint8_t line);  const pose_t *odo_pose(void);
-void accel_xy(float *ax, float *ay);
+float odo_vlat(void);
 void pid_step(const ref_t *r, float wl, float wr, float *ul, float *ur);
 void lqr_step(const ref_t *r, float wl, float wr, float gz, float *ul, float *ur);
 void tactic_init(tactic_t t, const pose_t *start, const pose_t *opp_start);
-ref_t tactic_step(const sense_t *s, const pose_t *p, float t);  state_t tactic_state(void);
+ref_t tactic_step(const sense_t *s, const pose_t *p, imu_t *m, float t);  state_t tactic_state(void);
 void log_init(void);  void log_push(uint32_t ms, state_t st, const ref_t *r, float wl, float wr, float gz, const sense_t *s, float ul, float ur);  void log_flush(void);
 #endif`;
         return [
@@ -610,7 +713,7 @@ int main(void) {
     HAL_Init(); SystemClock_Config();
     MX_GPIO_Init(); MX_DMA_Init(); MX_TIM1_Init(); MX_TIM2_Init(); MX_TIM3_Init(); MX_TIM4_Init(); MX_TIM6_Init();
     MX_TIM15_Init(); MX_TIM16_Init(); MX_TIM17_Init(); MX_ADC1_Init(); MX_ADC2_Init(); MX_SPI1_Init(); MX_USART1_UART_Init();
-    motor_init(); sensors_init(); gyro_init(); log_init();
+    motor_init(); sensors_init(); imu_init(); log_init();
 
     uint8_t dip = read_dip();
     g_ctrl = (dip & 0x08) ? CTRL_LQR : CTRL_PID;
@@ -620,7 +723,8 @@ int main(void) {
 
     while (!start_module_on()) { }                          /* referee's start signal */
     uint32_t t0 = HAL_GetTick();
-    while (HAL_GetTick() - t0 < 5000U) { }                  /* rule: 5 s before moving */
+    imu_calibrate();                                        /* first 0.5 s of the 5 s rule: still robot → gyro bias, level */
+    while (HAL_GetTick() - t0 < 5000U) { }                  /* rule: 5 s before moving (motors off) */
     g_run = true;
     HAL_TIM_Base_Start_IT(&htim6);                          /* 1 kHz control loop */
 
@@ -636,16 +740,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *h) {
     g_ms++;
     sense_t s;  sensors_read(&s);                           /* IR (2 ms response) + latched line flags */
     float wl, wr;  motor_wheel_speed(&wl, &wr);             /* wheel rad/s from the encoders */
-    float gz = gyro_rate_z(), ax, ay;  accel_xy(&ax, &ay);
+    static imu_t imu;  static ref_t last;
+    imu_update(wl, wr, last.v < odo_pose()->v - 0.5f, &imu); /* gyro, tilt, lift, gravity-free accel, hits */
     bool touching = false;                                   /* in contact: any IR closer than 4 cm */
     for (int i = 0; i < IR_N; i++) if ((s.ir_ok & (1U << i)) && s.ir[i] < 0.04f) touching = true;
-    odo_update(wl, wr, gz, ax, ay, touching, s.line);
-    ref_t r = tactic_step(&s, odo_pose(), 5.0f + g_ms * CTRL_DT);
+    odo_update(wl, wr, imu.gz, imu.ax, imu.ay, touching, s.line);
+    ref_t r = tactic_step(&s, odo_pose(), &imu, 5.0f + g_ms * CTRL_DT);
+    last = r;
     float ul, ur;
-    if (g_ctrl == CTRL_LQR) lqr_step(&r, wl, wr, gz, &ul, &ur);
+    if (g_ctrl == CTRL_LQR) lqr_step(&r, wl, wr, imu.gz, &ul, &ur);
     else                    pid_step(&r, wl, wr, &ul, &ur);
     motor_set(ul, ur, wl, wr);
-    log_push(g_ms, tactic_state(), &r, wl, wr, gz, &s, ul, ur);
+    log_push(g_ms, tactic_state(), &r, wl, wr, imu.gz, &s, ul, ur);
 }`},
             {file: 'motor.c', about: 'Maxon мотор × 2–4, DRV8701 + MOSFET гүүр (PH/EN, 20 кГц PWM), энкодер 1024 CPT ×4, гүйдлийн хэмжилт, момент → duty, гулсалт ба гүйдлийн хязгаар.', code: String.raw`/* motor.c — 2 wheels × MOTORS_PER_WHEEL Maxon DC motors, DRV8701 gate drivers + MOSFET H-bridges.
  * PH/EN mode: EN = PWM 20 kHz on TIM1 CH1..CH4, PH = direction GPIO. Motors of one wheel get the same duty.
@@ -780,7 +886,100 @@ void sensors_read(sense_t *s) {
     line_latch = 0;
     __enable_irq();
 }`},
-            {file: 'odometry.c', about: 'Байрлал: энкодероос хурд, ICM-42688 gyro-оос чиглэл; булангийн шугам мэдрэгч цагаан хүрээг мэдэрмэгц радиусыг засна.', code: String.raw`/* odometry.c — pose from the wheel encoders + ICM-42688 accelerometer (speed) and gyro (heading, 8 kHz ODR, ±2000 dps).
+            {file: 'imu.c', about: 'IMU (ICM-42688): 5 с хүлээлтэд gyro bias ба тэгш байрлал, pitch/roll (complementary), шаантаганд өргөгдсөн эсэх, таталцалгүй хурдатгал, цохилт ба түүний чиглэл.', code: String.raw`/* imu.c — ICM-42688 on SPI1 (8 kHz ODR, ±2000 dps, ±16 g), used like the mini-sumo firmware.
+ * Body frame: X forward, Y left, Z up.
+ * imu_calibrate(): the robot stands still in the 5 s wait → gyro bias (all axes) and the level of the board.
+ * imu_update() every 1 ms:
+ *   - pitch / roll by a complementary filter. A Mega Sumo accelerates at many g, so the wheels' own acceleration
+ *     (encoder speed change) is taken out first and the accelerometer is trusted only while the rest is about 1 g;
+ *   - lifted = tilt > IMU_TILT_DEG for IMU_TILT_MS (an opponent's blade under a side or the back);
+ *   - acceleration without gravity and ω×v for the odometry;
+ *   - a hit = acceleration the wheels did not make (> IMU_IMPACT_G); we are thrown away from the attacker,
+ *     so it came from the opposite direction. Our own hard braking is marked so the tactics can ignore it. */
+#include "sumo.h"
+
+#define REG_DEVICE_CONFIG  0x11
+#define REG_ACCEL_X1       0x1F      /* ACCEL X, Y, Z then GYRO X, Y, Z: 12 bytes in a row */
+#define REG_PWR_MGMT0      0x4E
+#define REG_GYRO_CONFIG0   0x4F
+#define REG_ACCEL_CONFIG0  0x50
+#define ACC_LSB            2048.0f   /* ±16 g   */
+#define GYRO_LSB           16.4f     /* ±2000 dps */
+#define D2R                0.017453293f
+
+static float gbias[3], abias[3], pitch, roll, v_enc_prev;
+static uint16_t tilt_ms;
+
+static void icm_write(uint8_t reg, uint8_t v) {
+    uint8_t tx[2] = { reg, v };
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi1, tx, 2, 1);
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_SET);
+}
+
+/* a: m/s², g: rad/s, raw (no bias removed) */
+static void icm_read(float a[3], float g[3]) {
+    uint8_t tx[13] = { (uint8_t)(REG_ACCEL_X1 | 0x80U) }, rx[13];
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET);
+    HAL_SPI_TransmitReceive(&hspi1, tx, rx, 13, 1);
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_SET);
+    for (int i = 0; i < 3; i++) {
+        a[i] = (int16_t)((rx[1 + 2 * i] << 8) | rx[2 + 2 * i]) / ACC_LSB * G0;
+        g[i] = (int16_t)((rx[7 + 2 * i] << 8) | rx[8 + 2 * i]) / GYRO_LSB * D2R;
+    }
+}
+
+void imu_init(void) {
+    icm_write(REG_DEVICE_CONFIG, 0x01);        /* soft reset */
+    HAL_Delay(2);
+    icm_write(REG_GYRO_CONFIG0, 0x03);         /* ±2000 dps, 8 kHz */
+    icm_write(REG_ACCEL_CONFIG0, 0x03);        /* ±16 g, 8 kHz */
+    icm_write(REG_PWR_MGMT0, 0x0F);            /* gyro + accel in low-noise mode */
+    HAL_Delay(50);                             /* gyro start-up */
+}
+
+void imu_calibrate(void) {
+    float sa[3] = { 0 }, sg[3] = { 0 }, a[3], g[3];
+    for (int n = 0; n < IMU_CAL_MS; n++) {
+        icm_read(a, g);
+        for (int i = 0; i < 3; i++) { sa[i] += a[i]; sg[i] += g[i]; }
+        HAL_Delay(1);
+    }
+    for (int i = 0; i < 3; i++) { gbias[i] = sg[i] / IMU_CAL_MS; abias[i] = sa[i] / IMU_CAL_MS; }
+    abias[2] -= G0;                            /* level on the dohyo: X, Y read 0, Z reads 1 g */
+    pitch = roll = 0;  tilt_ms = 0;  v_enc_prev = 0;
+}
+
+void imu_update(float wl, float wr, bool braking, imu_t *m) {
+    float a[3], g[3];
+    icm_read(a, g);
+    for (int i = 0; i < 3; i++) { a[i] -= abias[i]; g[i] -= gbias[i]; }
+    const pose_t *P = odo_pose();
+    float ax = a[0] + g[2] * odo_vlat(), ay = a[1] - g[2] * P->v;     /* ω×v removed */
+    float v_enc = WHEEL_R * 0.5f * (wl + wr), a_wheel = (v_enc - v_enc_prev) / CTRL_DT;
+    v_enc_prev = v_enc;
+
+    /* tilt: gyro integrated, corrected by gravity only while the rest of the acceleration is about 1 g */
+    float gx = ax - a_wheel, norm = sqrtf(gx * gx + ay * ay + a[2] * a[2]) / G0;
+    float k = fabsf(norm - 1.0f) < 0.05f ? 0.98f : 1.0f;
+    pitch = k * (pitch - g[1] * CTRL_DT) + (1.0f - k) * atan2f(gx, a[2]);   /* nose up = negative turn about Y */
+    roll  = k * (roll  + g[0] * CTRL_DT) + (1.0f - k) * atan2f(ay, a[2]);
+    float lim = IMU_TILT_DEG * D2R;
+    bool tilted = fabsf(pitch) > lim || fabsf(roll) > lim, level = fabsf(pitch) < 0.6f * lim && fabsf(roll) < 0.6f * lim;
+    if (tilted) { if (tilt_ms < 60000U) tilt_ms++; } else if (level) tilt_ms = 0;
+
+    m->gz = g[2];  m->pitch = pitch;  m->roll = roll;
+    m->lifted = tilt_ms >= IMU_TILT_MS;
+    m->ax = ax - G0 * sinf(pitch);             /* gravity of the tilt removed */
+    m->ay = ay - G0 * sinf(roll);
+
+    /* a hit: what the wheels did not make */
+    float rf = m->ax - a_wheel, rl = m->ay, hit = sqrtf(rf * rf + rl * rl) / G0;
+    if (hit > IMU_IMPACT_G && (!m->hit || g_ms - m->hit_ms > 120U)) {
+        m->hit = true;  m->hit_g = hit;  m->hit_from = atan2f(-rl, -rf);  m->hit_brake = braking;  m->hit_ms = g_ms;
+    }
+}`},
+            {file: 'odometry.c', about: 'Байрлал: энкодероос хурд, ICM-42688 gyro-оос чиглэл; булангийн шугам мэдрэгч цагаан хүрээг мэдэрмэгц радиусыг засна.', code: String.raw`/* odometry.c — pose from the wheel encoders + IMU acceleration (speed, gravity removed in imu.c) and gyro (heading).
  * Speed: v ← v + a_x·dt pulled to the encoder speed with τ = 20 ms. In contact (pushing / being pushed) the wheels slip
  * and the robot can be shoved sideways, so only the accelerometer is integrated (forward and sideways).
  * Wheel slip makes the encoder distance wrong, so every time a corner sensor first sees the white rim the
@@ -789,28 +988,10 @@ void sensors_read(sense_t *s) {
 
 static pose_t P;
 static uint8_t prev_line;
-static float gyro_bias;
 static const float LINE_XY[LINE_N][2] = { {0.085f, 0.085f}, {0.085f, -0.085f}, {-0.085f, 0.085f}, {-0.085f, -0.085f} };
 
-static int16_t icm_read16(uint8_t reg) {
-    uint8_t tx[3] = { (uint8_t)(reg | 0x80U), 0, 0 }, rx[3];
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET);
-    HAL_SPI_TransmitReceive(&hspi1, tx, rx, 3, 1);
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_SET);
-    return (int16_t)((rx[1] << 8) | rx[2]);
-}
-
-void gyro_init(void) {
-    float s = 0.0f;                                       /* robot is still for the first 0.5 s: bias */
-    for (int i = 0; i < 500; i++) { s += icm_read16(0x29) / 16.4f; HAL_Delay(1); }   /* GYRO_DATA_Z1 */
-    gyro_bias = s / 500.0f;
-}
-float gyro_rate_z(void) { return (icm_read16(0x29) / 16.4f - gyro_bias) * 0.017453293f; }   /* rad/s */
-static float v_lat;
-void accel_xy(float *ax, float *ay) {                     /* ACCEL_DATA_X1 / Y1, ±16 g → m/s², ω×v removed */
-    *ax = icm_read16(0x1F) / 2048.0f * G0 + gyro_rate_z() * v_lat;
-    *ay = icm_read16(0x21) / 2048.0f * G0 - gyro_rate_z() * P.v;
-}
+static float v_lat;                                       /* sideways speed (only while being shoved) */
+float odo_vlat(void) { return v_lat; }
 
 void odo_reset(const pose_t *s) { P = *s; prev_line = 0; }
 const pose_t *odo_pose(void) { return &P; }
@@ -896,7 +1077,9 @@ void lqr_design(float h, float w0, float K[2]) {
 
 static tactic_t tac;  static state_t st = ST_WAIT;
 static float since, last_seen, esc_t0, esc_th0, esc_turn, flip_at, lem_s = -1.0f, hist[11];
-static int last_side, turn_dir = 1, dodge_dir = 1, spin = 1, dir = 1, esc_front, nhist;
+static float unl_t1, unl_target, face_target, turn_target, flank_th0, flank_end = -1.0f;
+static int last_side, turn_dir = 1, dodge_dir = 1, spin = 1, dir = 1, esc_front, nhist, unl_dir, unl_phase;
+static bool turn_gyro, flank_go;
 static pose_t opp0;
 
 #define V_MAX   (0.96f * V_NOLOAD)
@@ -920,10 +1103,20 @@ static ref_t toward(const pose_t *p, float x, float y, float v) {
     return r;
 }
 
+/* turn in place to a gyro heading (+ = left): slows down near the target; true when within TURN_TOL_RAD */
+static bool turn_to(const pose_t *p, float target, ref_t *r) {
+    float e = wrapf(target - p->th);
+    r->v = 0;
+    if (fabsf(e) < TURN_TOL_RAD) { r->w = 0; return true; }
+    float w = fminf(W_MAX, fmaxf(TURN_MIN_W, fabsf(e) * TURN_KP));
+    r->w = e > 0 ? w : -w;
+    return false;
+}
+
 void tactic_init(tactic_t t, const pose_t *me, const pose_t *opp) { tac = t; opp0 = *opp; (void)me; st = ST_WAIT; }
 state_t tactic_state(void) { return st; }
 
-ref_t tactic_step(const sense_t *s, const pose_t *p, float t) {
+ref_t tactic_step(const sense_t *s, const pose_t *p, imu_t *m, float t) {
     const float tt = t - 5.0f;
     ref_t r = { 0, 0 };
     float dF = 9.0f;
@@ -952,9 +1145,20 @@ ref_t tactic_step(const sense_t *s, const pose_t *p, float t) {
             enter(ST_SEARCH, t);
         }
     }
+    /* lifted by a blade (IMU tilt): get off it, then turn away by the gyro — the mini-sumo rule */
+    if (m->lifted && st != ST_UNLIFT && st != ST_ESCAPE) {
+        bool sideways = fabsf(m->roll) >= fabsf(m->pitch), back = !sideways && m->pitch < 0;
+        float turn = sideways ? (m->roll > 0 ? -1.5707963f : 1.5707963f) : back ? 3.1415927f : 1.5707963f * dir;
+        enter(ST_UNLIFT, t); unl_dir = back ? 1 : -1; unl_phase = 0; unl_target = wrapf(p->th + turn);
+    }
+    if (st == ST_UNLIFT) {
+        if (unl_phase == 0) { if (t - since < 0.06f) { r.v = unl_dir * 0.6f * V_MAX; return r; } unl_phase = 1; unl_t1 = t; }
+        if (!turn_to(p, unl_target, &r) && t - unl_t1 < TURN_TIMEOUT) return r;
+        r.w = 0; enter(ST_SEARCH, t);
+    }
     if (st == ST_DODGE) {
         if (t - since < 0.09f) { r.v = 0.5f * V_MAX; r.w = dodge_dir * W_MAX; return r; }
-        enter(ST_TURN, t); turn_dir = -dodge_dir;
+        enter(ST_TURN, t); turn_dir = -dodge_dir; turn_gyro = false;
     }
     if (front) {
         bool evasive = tac == TAC_MATADOR || tac == TAC_EIGHT;
@@ -980,8 +1184,22 @@ ref_t tactic_step(const sense_t *s, const pose_t *p, float t) {
         enter(ST_SEARCH, t);
     }
     if (st == ST_AIM) enter(ST_SEARCH, t);
-    if ((SEES(s, 3) || SEES(s, 4)) && st != ST_TURN) { enter(ST_TURN, t); turn_dir = SEES(s, 3) ? 1 : -1; }
-    if (st == ST_TURN) { if (t - since < 0.22f) { r.w = turn_dir * W_MAX; return r; } enter(ST_SEARCH, t); }
+    /* hit from the side or the back with nothing in view (no IR there): face the attacker by the gyro */
+    bool own_brake = m->hit_brake && fabsf(m->hit_from) > 2.5f;          /* our own hard braking reads as a push from behind */
+    if (m->hit && g_ms - m->hit_ms < 150U && fabsf(m->hit_from) > IMU_FACE_MIN_DEG * 0.017453293f && !own_brake
+        && !SEES(s, 3) && !SEES(s, 4) && st != ST_FACE) {
+        enter(ST_FACE, t); face_target = wrapf(p->th + m->hit_from); m->hit = false;
+    }
+    if (st == ST_FACE) { if (!turn_to(p, face_target, &r) && t - since < TURN_TIMEOUT) return r; r.w = 0; enter(ST_SEARCH, t); }
+    /* side sensor → turn 90° towards it by the gyro (after a dodge: the timed turn) */
+    if ((SEES(s, 3) || SEES(s, 4)) && st != ST_TURN) {
+        enter(ST_TURN, t); turn_dir = SEES(s, 3) ? 1 : -1; turn_target = wrapf(p->th + turn_dir * 1.5707963f); turn_gyro = true;
+    }
+    if (st == ST_TURN) {
+        if (turn_gyro) { if (!turn_to(p, turn_target, &r) && t - since < TURN_TIMEOUT) return r; }
+        else if (t - since < 0.22f) { r.w = turn_dir * W_MAX; return r; }
+        r.w = 0; enter(ST_SEARCH, t);
+    }
     enter(ST_SEARCH, t);
 
     if (tt - flip_at > 0.8f) { spin = -spin; flip_at = tt; }
@@ -1001,9 +1219,13 @@ ref_t tactic_step(const sense_t *s, const pose_t *p, float t) {
         return r;
     }
     case TAC_FLANK:
-        if (tt < 0.16f) { r.v = 2.5f; r.w = dir * 7.0f; return r; }
-        if (tt < 0.30f) { r.v = fminf(3.0f, edge_speed(edge_room(p, 0))); return r; }
-        if (tt < 0.90f) return toward(p, opp0.x, opp0.y, 2.5f);
+        if (flank_end < 0) {                                         /* opening arc: ends at 64° by the gyro */
+            if (!flank_go) { flank_go = true; flank_th0 = p->th; }
+            if (fabsf(wrapf(p->th - flank_th0)) < FLANK_ARC_RAD && tt < 0.3f) { r.v = 2.5f; r.w = dir * 7.0f; return r; }
+            flank_end = tt;
+        }
+        if (tt - flank_end < 0.14f) { r.v = fminf(3.0f, edge_speed(edge_room(p, 0))); return r; }
+        if (tt - flank_end < 0.74f) return toward(p, opp0.x, opp0.y, 2.5f);
         r.w = spin * 12.0f; return r;
     default:          r.w = spin * 6.0f; return r;                   /* matador: wait and watch */
     }
@@ -1388,13 +1610,16 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *h) {
                 + row('IR см', b => irTxt(b), 'FL FC FR L R (2 мс хоцролттой), · = юу ч алга')
                 + row('Шугам', b => LINE.map((_, i) => b.lineNow[i] ? '◻' : '▪').join(''), 'Булангийн мэдрэгч: ◻ цагаан хүрээ')
                 + row('Өргөгдсөн', b => b.lift ? `−${Math.round(b.lift * 100)}%` : '—', 'Өрсөлдөгчийн ир доогуур орсон үед зүтгэх хүч буурна')
+                + row('IMU °', b => { const u = b.brain.imu; return `${(u.pitch * R2D).toFixed(0)}/${(u.roll * R2D).toFixed(0)}${u.lifted ? ' ⛏' : ''}`; }, 'ICM-42688: pitch / roll (⛏ = өргөгдсөнийг илрүүлэв, 8°-аас их 40 мс)')
+                + row('Цохилт', b => { const x = b.brain.imu.hit; return x && m.t - x.t < 0.5 ? `${x.g.toFixed(0)} g ${Math.round(x.from * R2D)}°` : '—'; }, 'Дугуй хийгээгүй хурдатгал (> 3 g) ба хаанаас ирсэн: 0° урд, +90° зүүн')
+                + row('Gyro bias', b => b.brain.imu.done ? `${(b.brain.imu.bias * R2D).toFixed(2)} °/с` : '…', '5 с хүлээлтийн эхний 0.5 с-д хэмжиж хасна')
                 + row('Гулсалт', b => Math.max(Math.abs(b.slip[0]), Math.abs(b.slip[1])).toFixed(2), 'Дугуйн гадаргуу ба газрын хурдны зөрүү, м/с')
                 + row('Odo алд.', b => `${Math.round(Math.hypot(b.brain.est.x - b.x, b.brain.est.y - b.y) * 1000)} мм`, 'Роботын тооцоолсон байрлалын алдаа');
             const a = B[0].brain, st = a.state;
             const key = st + (st === 'SEARCH' ? a.tactic : '');
             if (key !== codeState) {
                 codeState = key; const L = STATE_LINES[st] || {};
-                codeOn('loop', running && !m.over ? [1, 2, 3, 4, 5, 6, 7, 8, 9] : []);
+                codeOn('loop', running && !m.over ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : []);
                 codeOn('tactic', st === 'SEARCH' ? [SEARCH_LINE[a.tactic]] : L.tactic || []);
                 codeOn('edge', L.edge || (st === 'SEARCH' ? [1, 2, 3, 5] : []));
                 codeOn(a.ctrl === 'pid' ? 'pid' : 'lqr', running ? [1, 2, 3, 4, 5, 6, 7] : []); codeOn(a.ctrl === 'pid' ? 'lqr' : 'pid', []);
@@ -1431,5 +1656,6 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *h) {
     }
 
     window.RobotLabSumo = {mount, RING, BOT, DEFAULTS, PHYS, SENS, IR, LINE, TACTICS, STARTS, TARGET, PID, LQR, hw, motorTorque, teeth, straightRun, bestGear, requiredMs,
-        lqrGains, rayBox, collide, edgeRoom, edgeSpeed, lem, startPoses, createMatch, stepMatch, runMatch, tournament, think, drive, firmware, lineState};
+        lqrGains, rayBox, collide, edgeRoom, edgeSpeed, lem, startPoses, createMatch, stepMatch, runMatch, tournament, think, drive, firmware, lineState,
+        IMU, imuStep, turnTo, createBrain};
 }());
