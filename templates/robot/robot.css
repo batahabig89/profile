@@ -377,3 +377,28 @@ html[data-template="robot"] .template-switcher{z-index:30}
 .rb-app .rb-primary:disabled{background:#14532d;color:#86efac;border-color:#14532d}
 .rb-dock .mc-wheelvp{position:relative;height:min(36vh,300px);min-height:220px}
 .rb-dock .mc-wheelvp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Mega Sumo */
+.rb-board.sm-board{grid-template-columns:214px minmax(0,1fr)}
+.sm-wrap{position:relative;display:block}
+.sm-wrap .sm-canvas{position:absolute;left:0;top:0;border-radius:10px;cursor:default}
+.sm-team{gap:5px;padding-left:6px}
+.sm-dot{width:12px;height:12px;border-radius:3px;flex:none}
+.sm-a .sm-dot{background:#2563eb;box-shadow:0 0 0 2px #93c5fd}
+.sm-b .sm-dot{background:#dc2626;box-shadow:0 0 0 2px #fca5a5}
+.rb-app .sm-ctrl button{width:40px;font-size:11px;font-weight:700}
+.sm-crit{display:grid;grid-template-columns:1fr 1fr;gap:4px;font:10.5px ui-monospace,monospace}
+.sm-crit div{padding:4px 6px;border-radius:6px;background:#111c2e;color:#cbd5e1;border:1px solid #1e2b40}
+.sm-crit b{color:#f8fafc}
+.sm-crit .ok{border-color:#16a34a;background:#052e1a}.sm-crit .bad{border-color:#b45309;background:#2a1606}
+.sm-tbl td,.sm-tbl th{font-size:10px}
+.sm-tbl td:nth-child(n+2){text-align:right}
+.sm-tbl td b{color:#facc15}
+.sm-tbl .sm-ca{color:#93c5fd}.sm-tbl .sm-cb{color:#fca5a5}
+.sm-chartbox{width:100%}
+.sm-chart{display:block;border-radius:8px}
+.sm-drive td.ok{color:#4ade80;font-weight:700}.sm-drive td.bad{color:#fbbf24}
+.sm-drive tr.sm-cur td{background:#0c4a6e55}.sm-drive tr.sm-best td:first-child{color:#facc15;font-weight:700}
+.sm-matrix td{position:relative;text-align:center;background:linear-gradient(0deg,rgba(56,189,248,calc(var(--f)*.45)),rgba(56,189,248,calc(var(--f)*.45)))}
+.sm-matrix td small{display:block;font-size:9px;color:#94a3b8}
+.sm-matrix th{font-size:10px;white-space:nowrap}
+@media(max-width:980px){.rb-board.mc-board.sm-board{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:auto;height:auto}.rb-hud.sm-hud{display:flex;flex-direction:column;overflow:visible}.mc-wrap.sm-wrap{height:min(96vw,560px)!important;display:block}}

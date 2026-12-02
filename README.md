@@ -341,8 +341,8 @@ The first screen is split: the left two thirds hold the robot simulation and its
 console (log / pseudo-code / prompt / STM32 code), the right third is the profile
 introduction; the rest of the profile (build log, skills, projects, education)
 scrolls below. On narrower screens the console moves under the maze, and on phones
-everything stacks. The three simulations are the maze robot, the Mecanum robot and the
-robot arm (tabs at the top; `#mecanum` / `#arm` open one directly).
+everything stacks. The four simulations are the maze robot, the Mecanum robot, the
+robot arm and the Mega Sumo robot (tabs at the top; `#mecanum` / `#arm` / `#sumo` open one directly).
 
 **Maze robot** (micromouse rules, cells of 9 cm, robot fits a 5×5 cm square):
 
@@ -529,6 +529,42 @@ Icon buttons in the Mecanum and Robot arm toolbars show a short explanation as s
 the pointer (or keyboard focus) is on them.
 
 Validation: `node --test tests/arm.test.cjs`.
+
+**Mega Sumo** (fourth tab, `templates/robot/sumo.js`, `#sumo` opens it directly) — two standard autonomous
+Mega Sumo robots on a top-down Ø1.5 m dohyo (black, 5 cm white rim):
+
+- **Robots** — 20 × 20 cm, 3 kg, a pair of rubber wheels Ø4 × 4 cm, 40 kg magnetic down-force, front blade.
+  Maxon DC motors at 12 000 rpm no-load, 1 or 2 per wheel; stall torque, driver current limit, magnet and μ
+  are editable. **⚙ gear** (1–8, the nearest z1:z2 pair is shown), **★** picks the gear that crosses fastest.
+- **200 ms target** — the HUD checks the no-load top speed v₀ = ω₀/G·r against 1.5 m / 0.2 s = 7.5 m/s and the
+  time from standstill edge to edge (1.3 m) and over the full 1.5 m. **🏁** runs that crossing in the simulation
+  (it then cannot stop before the far edge — the stopping distance is logged). The **Мотор · Араа** console tab
+  compares gear ratios (v₀, acceleration, times, peak current and power, stopping distance), the stall torque
+  needed for 200 ms and the grip bound μ·(m + magnet)·g with and without the magnet.
+- **Sensors** — IR distance sensors on three sides (front-left, front-centre, front-right, left, right; 0.8 m,
+  2 ms response modelled as a 2 ms delay), white-line sensors under the four corners (latched at the 10 kHz
+  physics rate, like an ADC analog-watchdog interrupt), wheel encoders, gyro and accelerometer.
+- **Physics** (10 kHz) — DC motor line τ = M_s·(u − ω/ω₀) with current limit, wheel inertia with the rotor
+  reflected through the gear, friction circle per wheel (μ·N/2), rolling resistance, square-vs-square contact
+  with a penalty spring; a front blade under a side/back face takes 35 % of that robot's grip (front to front:
+  the lower blade, chosen per match, takes 12 %). A robot is out when its centre leaves the dohyo.
+- **Control** (1 kHz, per robot) — **PID** on each wheel's speed, or **LQR** on body speed and yaw rate
+  (x = [∫e, e], gains from the discrete Riccati equation) → force → torque → duty with back-EMF feed-forward,
+  traction and current limits. Odometry: gyro heading, encoder speed fused with the accelerometer (only the
+  accelerometer while touching, since the wheels slip in a push), corrected each time a corner first sees the rim.
+- **Tactics** — Шууд дайралт (charge), Ирмэг тойрох (circle near the rim, attack from the side), 8 / ∞ зайлалт
+  (lemniscate, dodge an approaching robot), Хажуугаас (arc to the flank), Матадор (wait, dodge, push from the side).
+  Common rules: 5 s start delay, rim → back off and turn, opponent in front → attack (full push while touching,
+  otherwise braking in time for the rim from odometry), side sensor → turn to it.
+- **🧪** runs every tactic against every tactic from four start poses (100 bouts, headless) and shows the win
+  matrix and a ranking. Playback 0.02×–1×, IR beams 📡 and the robot's own pose estimate 👻.
+- **Console** — log (state changes with the sensor readings that caused them, contacts, blade, 40 Hz telemetry),
+  pseudo-code (current lines highlighted) and STM32G474 firmware generated from the current settings:
+  `sumo.h`, `main.c`, `motor.c` (DRV8701, 20 kHz PWM, encoders, current), `sensors.c` (IR pulse width, line
+  analog watchdog), `odometry.c`, `control.c` (PID, LQR, Riccati), `tactics.c`, `log.c` (1 kHz binary frames).
+  The speed chart v(t) with the 200 ms and 7.5 m/s guides sits in the profile column.
+
+Validation: `node --test tests/sumo.test.cjs`.
 
 ## Retro XP Desktop template
 

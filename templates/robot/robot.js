@@ -892,7 +892,7 @@ int Maze_PlanRun(Dir *dir, uint8_t *len, int max) {
         root.innerHTML = `<main class="rb-app" lang="mn"><section class="rb-stage">
           <div class="rb-sim">
             <header class="rb-top"><div><span class="rb-eyebrow">ROBOT LAB · SIMULATION</span><h1>Maze robot</h1></div>
-              <nav class="rb-sims" aria-label="Симуляцууд"><button type="button" class="on" aria-current="true" data-sim="maze">Maze robot</button><button type="button" aria-current="false" data-sim="mecanum">Mecanum robot</button><button type="button" aria-current="false" data-sim="arm">Robot arm</button></nav></header>
+              <nav class="rb-sims" aria-label="Симуляцууд"><button type="button" class="on" aria-current="true" data-sim="maze">Maze robot</button><button type="button" aria-current="false" data-sim="mecanum">Mecanum robot</button><button type="button" aria-current="false" data-sim="arm">Robot arm</button><button type="button" aria-current="false" data-sim="sumo">Mega Sumo</button></nav></header>
             <div class="rb-simpane" data-simpane="maze">
             <div class="rb-toolbar">
               <button type="button" data-act="maze">🎲 Шинэ maze</button>
@@ -935,6 +935,7 @@ int Maze_PlanRun(Dir *dir, uint8_t *len, int max) {
             </div>
             <div class="rb-simpane" data-simpane="mecanum" hidden></div>
             <div class="rb-simpane" data-simpane="arm" hidden></div>
+            <div class="rb-simpane" data-simpane="sumo" hidden></div>
           </div>
           <aside class="rb-intro" aria-label="Профайл"><div class="rb-docks" aria-label="Симуляцийн 2D дэлгэцүүд"></div>${profileHtml(data)}</aside>
         </section>
@@ -1085,7 +1086,7 @@ int Maze_PlanRun(Dir *dir, uint8_t *len, int max) {
         async function copyText(text, done) { await clipboardWrite(text); reads.copied.textContent = done; }
         // Simulation tabs: the maze runs here; the Mecanum base lives in mecanum.js, fetched the first time it is opened.
         // Extra simulations live in their own files, fetched from this folder the first time their tab is opened.
-        const SIMS = {mecanum: {file: 'mecanum.js', global: 'RobotLabMecanum', title: 'Mecanum robot', label: 'Mecanum'}, arm: {file: 'arm.js', global: 'RobotLabArm', title: 'Robot arm', label: 'Robot arm'}};
+        const SIMS = {mecanum: {file: 'mecanum.js', global: 'RobotLabMecanum', title: 'Mecanum robot', label: 'Mecanum'}, arm: {file: 'arm.js', global: 'RobotLabArm', title: 'Robot arm', label: 'Robot arm'}, sumo: {file: 'sumo.js', global: 'RobotLabSumo', title: 'Mega Sumo robot', label: 'Mega Sumo'}};
         const simInst = {}, simLoad = {};
         let activeSim = 'maze';
         function ensureSim(name) {
@@ -1323,7 +1324,7 @@ int Maze_PlanRun(Dir *dir, uint8_t *len, int max) {
         root._robotCleanup = () => { disposed = true; cancelAnimationFrame(frame); observer.disconnect(); events.abort(); for (const inst of Object.values(simInst)) inst.destroy(); };
         if (typeof location !== 'undefined') { const h = (location.hash || '').slice(1); if (SIMS[h]) switchSim(h); }
         on(window, 'pagehide', e => { if (!e.persisted) root._robotCleanup(); });
-        root._robotDebug = {get mecanum() { return simInst.mecanum; }, get arm() { return simInst.arm; }, get sim() { return sim; }, get playhead() { return playhead; }, fastForward(t) { playhead += t; }};
+        root._robotDebug = {get mecanum() { return simInst.mecanum; }, get arm() { return simInst.arm; }, get sumo() { return simInst.sumo; }, get sim() { return sim; }, get playhead() { return playhead; }, fastForward(t) { playhead += t; }};
     }
 
     window.ProfileTemplates = window.ProfileTemplates || {};
