@@ -54,13 +54,68 @@
     const forwardKinematics = (g, ws) => g.pinv.map(row => row.reduce((s, v, i) => s + v * ws[i] * g.r, 0));
 
     // ---------- World ----------
+    // Default scene: up the ramp, along the deck and down, past the white wall with the Mona Lisa,
+    // then exactly one 360° loop round the Ø50 cm object (⭕ on) and on to the goal.
     function defaultWorld() {
-        return {w: 8, h: 6, objects: [
+        return {w: 8, h: 7, objects: [
             {type: 'bridge', x: 4, y: 3, rot: 0},
-            {type: 'pillar', x: 1.7, y: 1.8}, {type: 'pillar', x: 4.6, y: 4.5}, {type: 'pillar', x: 6.9, y: 1.2},
-            {type: 'wall', x: 3.2, y: 1.1, rot: 0}, {type: 'wall', x: 7.3, y: 3.0, rot: Math.PI / 2},
-            {type: 'wp', n: 1, x: 1.4, y: 3.0, heading: 0}, {type: 'wp', n: 2, x: 6.4, y: 3.6, heading: Math.PI / 2}, {type: 'wp', n: 3, x: 3.0, y: 5.3, heading: Math.PI}],
-            route: [[0.7, 0.7], [0.7, 3.0], [1.4, 3.0], [6.5, 3.0], [6.3, 4.2], [5.6, 5.3], [3.0, 5.3], [2.0, 5.0]].map(([x, y]) => ({x, y}))};
+            {type: 'pillar', x: 1.7, y: 1.8}, {type: 'pillar', x: 2.0, y: 4.8}, {type: 'pillar', x: 6.9, y: 1.2},
+            {type: 'wall', x: 3.2, y: 1.1, rot: 0}, {type: 'wall', x: 7.3, y: 3.0, rot: Math.PI / 2, art: 'mona-lisa', artSide: 1},
+            {type: 'round', x: 4.6, y: 5.25, orbit: 0},
+            {type: 'wp', n: 1, x: 1.4, y: 3.0, heading: 0}, {type: 'wp', n: 2, x: 6.4, y: 3.6, heading: Math.PI / 2}, {type: 'wp', n: 3, x: 3.0, y: 6.3, heading: Math.PI}],
+            route: [[0.7, 0.7], [0.7, 3.0], [1.4, 3.0], [6.5, 3.0], [6.4, 4.3], [5.8, 6.3], [3.0, 6.3], [1.6, 6.0]].map(([x, y]) => ({x, y}))};
+    }
+    // ---------- 🖼 Paintings on walls ----------
+    // A portrait hangs on one face of a wall (artSide +1 = the wall's local +y face). Its name shows while the robot passes in front.
+    const ARTS = {'mona-lisa': {title: '«Мона Лиза»', by: 'Леонардо да Винчи · 1503–1519', short: 'Мона Лиза'}};
+    const ART = {w: 0.3, h: 0.42, z0: 0.045, near: 1.4, leave: 1.8};   // 30 × 42 cm in its frame; name within 1.4 m, in front
+    const artCache = {};
+    function artImage(key) {
+        if (artCache[key] !== undefined) return artCache[key];
+        if (typeof document === 'undefined' || key !== 'mona-lisa') return (artCache[key] = null);
+        const W = 150, H = 210, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const x = c.getContext('2d'), E = (cx, cy, rx, ry, a = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, a, 0, TAU); };
+        // gilded frame
+        let g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#e6c35c'); g.addColorStop(0.5, '#9a6b1c'); g.addColorStop(1, '#d9b04a');
+        x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = '#3b2708'; x.fillRect(9, 9, W - 18, H - 18);
+        x.save(); x.beginPath(); x.rect(11, 11, W - 22, H - 22); x.clip();
+        // hazy landscape: the left horizon sits higher than the right
+        g = x.createLinearGradient(0, 11, 0, H); g.addColorStop(0, '#b8c2a0'); g.addColorStop(0.35, '#8f9c74'); g.addColorStop(0.6, '#5f6a44'); g.addColorStop(1, '#3a3a22');
+        x.fillStyle = g; x.fillRect(0, 0, W, H);
+        x.fillStyle = 'rgba(70,96,92,.75)'; x.beginPath(); x.moveTo(11, 64); x.bezierCurveTo(30, 50, 44, 70, 56, 62); x.lineTo(56, 120); x.lineTo(11, 120); x.fill();
+        x.beginPath(); x.moveTo(96, 74); x.bezierCurveTo(110, 66, 124, 80, 139, 70); x.lineTo(139, 124); x.lineTo(96, 124); x.fill();
+        x.strokeStyle = 'rgba(196,160,96,.75)'; x.lineWidth = 2; x.beginPath(); x.moveTo(20, 112); x.bezierCurveTo(32, 100, 22, 92, 38, 84); x.stroke();
+        x.beginPath(); x.arc(120, 104, 6, Math.PI, 0); x.stroke();                                        // the little bridge
+        // dress, sleeves and crossed hands
+        x.fillStyle = '#241b10'; x.beginPath(); x.moveTo(40, 126); x.quadraticCurveTo(75, 108, 110, 126); x.lineTo(142, 210); x.lineTo(8, 210); x.closePath(); x.fill();
+        x.fillStyle = '#6a4a1c'; E(52, 182, 24, 13, 0.25); x.fill(); E(100, 180, 26, 13, -0.15); x.fill();
+        x.fillStyle = '#c99858'; E(66, 186, 15, 8, 0.2); x.fill(); E(88, 183, 16, 8, -0.1); x.fill();
+        x.fillStyle = '#d4a865'; x.beginPath(); x.moveTo(54, 124); x.quadraticCurveTo(75, 150, 96, 124); x.quadraticCurveTo(75, 116, 54, 124); x.fill();   // neckline
+        // hair and veil
+        x.fillStyle = '#20140a'; x.beginPath(); x.moveTo(50, 70); x.bezierCurveTo(46, 30, 104, 30, 100, 70); x.bezierCurveTo(104, 100, 108, 118, 112, 130); x.lineTo(98, 128); x.lineTo(75, 70); x.lineTo(52, 128); x.lineTo(38, 130); x.bezierCurveTo(44, 116, 46, 100, 50, 70); x.fill();
+        x.fillStyle = '#c79a58'; x.fillRect(70, 96, 10, 18);                                               // neck
+        g = x.createRadialGradient(70, 64, 4, 75, 72, 26); g.addColorStop(0, '#eac78a'); g.addColorStop(1, '#b58548');
+        x.fillStyle = g; E(75, 74, 17, 23); x.fill();                                                    // face
+        x.fillStyle = 'rgba(20,12,6,.35)'; x.beginPath(); x.moveTo(55, 52); x.bezierCurveTo(62, 40, 88, 40, 95, 52); x.lineTo(95, 50); x.bezierCurveTo(86, 36, 64, 36, 55, 50); x.fill();
+        x.fillStyle = '#3a2410'; E(68, 71, 3.2, 1.6); x.fill(); E(82, 71, 3.2, 1.6); x.fill();               // eyes
+        x.strokeStyle = 'rgba(110,70,34,.7)'; x.lineWidth = 1; x.beginPath(); x.moveTo(75, 74); x.lineTo(74, 82); x.lineTo(77, 83); x.stroke();
+        x.strokeStyle = '#8a4f2c'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(69, 88); x.quadraticCurveTo(75, 91, 82, 87.5); x.stroke();   // the smile
+        // varnish and vignette
+        x.fillStyle = 'rgba(150,110,30,.16)'; x.fillRect(0, 0, W, H);
+        g = x.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 130); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,12,0,.55)');
+        x.fillStyle = g; x.fillRect(0, 0, W, H);
+        x.restore();
+        return (artCache[key] = c);
+    }
+    function artNear(world, x, y, range = ART.near) {
+        let best = null;
+        for (const o of world.objects) {
+            if (o.type !== 'wall' || !ARTS[o.art]) continue;
+            const c = Math.cos(o.rot), s = Math.sin(o.rot), dx = x - o.x, dy = y - o.y, along = dx * c + dy * s, out = (-dx * s + dy * c) * (o.artSide || 1);
+            const d = Math.hypot(along, out - WALL_T / 2);
+            if (out > WALL_T / 2 && d < range && (!best || d < best.d)) best = {o, d, art: ARTS[o.art]};
+        }
+        return best;
     }
     function boxDist(px, py, cx, cy, rot, hx, hy) {
         const c = Math.cos(rot), s = Math.sin(rot), dx = px - cx, dy = py - cy, qx = Math.abs(dx * c + dy * s) - hx, qy = Math.abs(-dx * s + dy * c) - hy;
@@ -844,8 +899,8 @@ bool Path_Done(void) { return done; }`}
               <label class="mc-field" data-tip="Дугуйн диаметр (5–20 см)"><span class="mc-i">⌀</span><input type="range" min="5" max="20" step="0.5" value="10" data-mc-range="wheel" aria-label="Дугуйн диаметр, см"><input type="number" data-mc="wheel" min="5" max="20" step="0.5" value="10" aria-label="Дугуйн диаметр, см (5–20)"><small>см</small></label>
             </div>
             <div class="mc-grp" role="group" aria-label="Талбай ба даалгавар">
-              <label class="mc-field" data-tip="Талбайн хэмжээ, м (2–10)"><span class="mc-i">▭</span><input type="number" data-mc="fw" min="2" max="10" step="0.5" value="8" aria-label="Талбайн өргөн, м"><small>×</small><input type="number" data-mc="fh" min="2" max="10" step="0.5" value="6" aria-label="Талбайн өндөр, м"><small>м</small></label>
-              <label class="mc-field" data-tip="Маршрутын нийт хугацаа, секунд"><span class="mc-i">⏱</span><input type="number" data-mc="time" min="1" max="600" value="30" aria-label="Маршрутын нийт хугацаа, с"><small>с</small></label>
+              <label class="mc-field" data-tip="Талбайн хэмжээ, м (2–10)"><span class="mc-i">▭</span><input type="number" data-mc="fw" min="2" max="10" step="0.5" value="8" aria-label="Талбайн өргөн, м"><small>×</small><input type="number" data-mc="fh" min="2" max="10" step="0.5" value="7" aria-label="Талбайн өндөр, м"><small>м</small></label>
+              <label class="mc-field" data-tip="Маршрутын нийт хугацаа, секунд"><span class="mc-i">⏱</span><input type="number" data-mc="time" min="1" max="600" value="42" aria-label="Маршрутын нийт хугацаа, с"><small>с</small></label>
               <label class="mc-field" data-tip="Эхлэх чиглэл, градус"><span class="mc-i">🟢</span><input type="number" data-mc="h0" min="0" max="359" value="90" aria-label="Эхлэх чиглэл, градус"><small>°</small></label>
               <label class="mc-field" data-tip="Зорилтод харах чиглэл, градус"><span class="mc-i">🏁</span><input type="number" data-mc="h1" min="0" max="359" value="270" aria-label="Зорилтод харах чиглэл, градус"><small>°</small></label>
             </div>
@@ -917,7 +972,7 @@ bool Path_Done(void) { return done; }`}
         let eff = {pts: [], orbits: []};
         let selected = null, drag = null, drawing = null, paused = false, hidden = false, disposed = false, frame, last = 0, acc = 0, lidarClock = 0, sensClock = 0, logClock = 0;
         const trail = [], holds = new Set(), stick = {x: 0, y: 0};
-        let lastLimitLog = -9, lastEdgeLog = -9, runStart = 0, onDeckLogged = false;
+        let lastLimitLog = -9, lastEdgeLog = -9, runStart = 0, onDeckLogged = false, artSeen = null;
 
         // --- log ---
         const logEl = $('.mc-log');
@@ -934,7 +989,7 @@ bool Path_Done(void) { return done; }`}
         function readConfig() {
             const wEl = input('width'), dEl = input('wheel'), fw = input('fw'), fh = input('fh');
             const width = num(wEl.value, ...LIMITS.width, 50), wheel = num(dEl.value, ...LIMITS.wheel, 10);
-            const W = Math.round(num(fw.value, ...LIMITS.field, 8) * 2) / 2, H = Math.round(num(fh.value, ...LIMITS.field, 6) * 2) / 2;
+            const W = Math.round(num(fw.value, ...LIMITS.field, 8) * 2) / 2, H = Math.round(num(fh.value, ...LIMITS.field, 7) * 2) / 2;
             wEl.value = width; dEl.value = wheel; fw.value = W; fh.value = H;
             $('[data-mc-range="width"]').value = width; $('[data-mc-range="wheel"]').value = wheel;
             for (const b of pane.querySelectorAll('[data-mc-type]')) b.setAttribute('aria-checked', String(b.dataset.mcType === input('type').value));
@@ -1026,10 +1081,12 @@ bool Path_Done(void) { return done; }`}
             el.innerHTML = `<b>${name}</b> <small>(${o.x.toFixed(2)}, ${o.y.toFixed(2)}) м</small>`
                 + (o.type === 'wp' ? `<p class="mc-hint">Checkpoint: маршрут үүгээр дамжина, робот зогсолгүй дайрч өнгөрнө (дугаарын дарааллаар)</p>` : '')
                 + (o.type === 'round' ? `<p class="mc-hint">⭕ ${o.orbit == null ? 'унтраалттай — маршрут шулуун' : `асаалттай: ${o.orbit === 1 ? '⟲' : o.orbit === -1 ? '⟳' : 'богино талаар'} 360°`}</p><div class="mc-orbit">${o.orbit == null ? '<button type="button" data-mc-act="orbit" data-dir="0">⭕ Тойрох</button>' : '<button type="button" data-mc-act="orbit-off">✕ Тойрог унтраах</button>'}<button type="button" data-mc-act="orbit" data-dir="1" title="Цагийн зүүний эсрэг" aria-pressed="${o.orbit === 1}">⟲</button><button type="button" data-mc-act="orbit" data-dir="-1" title="Цагийн зүүний дагуу" aria-pressed="${o.orbit === -1}">⟳</button></div>` : '')
+                + (o.type === 'wall' ? `<label class="rb-check"><input type="checkbox" data-mc-art ${o.art ? 'checked' : ''}> 🖼 Мона Лиза хөрөг</label>${o.art ? '<button type="button" data-mc-act="art-flip">⇄ Зургийг нөгөө талд</button>' : ''}` : '')
                 + (o.type === 'wall' || o.type === 'bridge' ? `<label>Эргэлт <input type="number" min="0" max="359" step="15" data-mc-insp="rot" value="${deg(o.rot)}">°</label>` : '')
                 + `<button type="button" data-mc-act="delete">🗑 Устгах</button>`;
         }
         on(pane, 'change', e => {
+            if (e.target.matches('[data-mc-art]') && selected && selected.type === 'wall') { if (e.target.checked) { selected.art = 'mona-lisa'; selected.artSide = selected.artSide || 1; } else delete selected.art; inspect(); return; }
             const k = e.target.dataset.mcInsp; if (!k || !selected) return;
             const v = num(e.target.value, 0, 359, 0) * D2R;
             if (k === 'h0') { st.th = v; input('h0').value = deg(v); }
@@ -1331,6 +1388,7 @@ bool Path_Done(void) { return done; }`}
                 if (act === 'pz-fit') { view.zoom = 1; view.center = null; xform2D(); } else zoom2D(act === 'pz-in' ? 1.3 : 1 / 1.3);
             }
             if (act === 'vreset') { v3.yaw = -Math.PI / 2 - 0.45; v3.pitch = 50 * D2R; v3.zoom = 1; v3.follow = false; $('[data-mc-act="follow"]').setAttribute('aria-pressed', 'false'); }
+            if (act === 'art-flip' && selected && selected.type === 'wall') { selected.artSide = -(selected.artSide || 1); inspect(); }
             if (act === 'delete' && selected && !selected.robot) { world.objects = world.objects.filter(o => o !== selected); selected = null; inspect(); }
             if (add) addObject(add);
             if (act === 'expand') setWide(!$('.mc-console').classList.contains('rb-ide-wide'));
@@ -1375,6 +1433,9 @@ bool Path_Done(void) { return done; }`}
             }
             if (st.z > 0.02 && !onDeckLogged) { onDeckLogged = true; log(`↗ Гүүр рүү өгсөв: налуу ${(Math.atan(BRIDGE.height / BRIDGE.ramp) * R2D).toFixed(1)}°, өндөр 40 см`, 'note'); }
             if (st.z < 0.005 && onDeckLogged && Math.hypot(st.vx, st.vy) > 0.01) { onDeckLogged = false; log('↘ Гүүрнээс буув', 'note'); }
+            const near = artNear(world, st.x, st.y);
+            if (near && artSeen !== near.o && (mode === 'run' || mode === 'test')) { artSeen = near.o; log(`🖼 ${near.art.title} — ${near.art.by} · хананы хажуугаар өнгөрч байна (${(near.d * 100).toFixed(0)} см)`, 'note'); }
+            else if (artSeen && !artNear(world, st.x, st.y, ART.leave)) artSeen = null;
             sensClock += dt; lidarClock += dt; logClock += dt;
             if (sensClock >= 0.05) {
                 sensClock = 0; sensors = senseAll(world, geom, st);
@@ -1420,6 +1481,48 @@ bool Path_Done(void) { return done; }`}
             const top = base.map(([x, y]) => T(x, y, z1)), bot = base.map(([x, y]) => T(x, y, z0));
             for (let i = 0; i < base.length; i++) { const j = (i + 1) % base.length; poly3([bot[i], bot[j], top[j], top[i]], rgb, alpha); }
             poly3(top, rgb, alpha);
+        }
+        // A painting: a grid of projected points (perspective-correct enough), textured by affine triangles, sorted with the rest.
+        function painting3D(o) {
+            const img = artImage(o.art); if (!img) return;
+            const sd = o.artSide || 1, T = frameOf(o.x, o.y, 0, o.rot), off = sd * (WALL_T / 2 + 0.004), hw = ART.w / 2, nx = 4, ny = 6;
+            const at = (u, v) => T(sd * hw - sd * 2 * hw * u, off, ART.z0 + ART.h * (1 - v));   // u → right as seen from the front, v → down
+            const grid = [];
+            for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const q = at(i / nx, j / ny), pr = project3(q.x, q.y, q.z); if (pr.z < 0.05) return; grid.push(pr); }
+            const tl = grid[0], tr = grid[nx], br = grid[grid.length - 1];
+            if ((tr.x - tl.x) * (br.y - tl.y) - (tr.y - tl.y) * (br.x - tl.x) <= 0) return;   // seen from behind the wall
+            polys.push({grid, nx, ny, img, depth: grid.reduce((t, q) => t + q.z, 0) / grid.length - 0.03});
+        }
+        function texTri(img, x0, y0, x1, y1, x2, y2, u0, v0, u1, v1, u2, v2) {
+            const d = u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1); if (!d) return;
+            ctx.save(); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath(); ctx.clip();
+            ctx.transform((x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / d, (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / d,
+                (x0 * (u2 - u1) + x1 * (u0 - u2) + x2 * (u1 - u0)) / d, (y0 * (u2 - u1) + y1 * (u0 - u2) + y2 * (u1 - u0)) / d,
+                (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / d, (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / d);
+            ctx.drawImage(img, 0, 0); ctx.restore();
+        }
+        function drawPainting(p) {
+            const {grid, nx, ny, img} = p, W = img.width, H = img.height, g = (i, j) => grid[j * (nx + 1) + i];
+            ctx.fillStyle = '#5b3d12'; ctx.beginPath(); [g(0, 0), g(nx, 0), g(nx, ny), g(0, ny)].forEach((q, k) => k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fill();   // backing: no hairline seams
+            for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+                const a = g(i, j), b = g(i + 1, j), c = g(i + 1, j + 1), d = g(i, j + 1), u0 = i / nx * W, u1 = (i + 1) / nx * W, v0 = j / ny * H, v1 = (j + 1) / ny * H;
+                texTri(img, a.x, a.y, b.x, b.y, c.x, c.y, u0, v0, u1, v0, u1, v1);
+                texTri(img, a.x, a.y, c.x, c.y, d.x, d.y, u0, v0, u1, v1, u0, v1);
+            }
+        }
+        // the name plate while the robot passes in front of the painting
+        function artLabel(p, near, lines) {
+            const q = project3(p.x, p.y, p.z); if (q.z < 0.05) return;
+            const a = clamp((ART.near - near.d) / 0.35, 0, 1); if (a <= 0) return;
+            ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.font = '700 13px system-ui,sans-serif'; const w1 = ctx.measureText(lines[0]).width; ctx.font = '11px system-ui,sans-serif'; const w2 = ctx.measureText(lines[1]).width;
+            const w = Math.max(w1, w2) + 22, h = 40, x = q.x - w / 2, y = q.y - h - 8;
+            ctx.fillStyle = 'rgba(12,18,32,.82)'; ctx.strokeStyle = 'rgba(253,230,138,.55)'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 10) : ctx.rect(x, y, w, h); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(q.x - 6, y + h); ctx.lineTo(q.x, q.y - 2); ctx.lineTo(q.x + 6, y + h); ctx.fill();
+            ctx.fillStyle = '#fde68a'; ctx.font = '700 13px system-ui,sans-serif'; ctx.fillText(lines[0], q.x, y + 14);
+            ctx.fillStyle = '#cbd5e1'; ctx.font = '11px system-ui,sans-serif'; ctx.fillText(lines[1], q.x, y + 29);
+            ctx.restore();
         }
         const ARROW = [[0.12, -0.025], [0.34, -0.025], [0.34, -0.075], [0.5, 0], [0.34, 0.075], [0.34, 0.025], [0.12, 0.025]];
         function line3(a, b, color, width = 1, dash) {
@@ -1499,7 +1602,7 @@ bool Path_Done(void) { return done; }`}
                     poly3([T(f, -w, H), T(hl, -w, 0), T(hl, w, 0), T(f, w, H)], COL.ramp);
                     for (const l of [-w, w]) poly3([T(-hl, l, 0), T(-f, l, H), T(f, l, H), T(hl, l, 0)], COL.side);
                 }
-                if (o.type === 'wall') prism(rect(WALL_LEN / 2, WALL_T / 2), 0, OBST_H, frameOf(o.x, o.y, 0, o.rot), COL.wall);
+                if (o.type === 'wall') { prism(rect(WALL_LEN / 2, WALL_T / 2), 0, OBST_H, frameOf(o.x, o.y, 0, o.rot), COL.wall); if (ARTS[o.art]) painting3D(o); }
                 if (o.type === 'pillar') prism(circ(PILLAR_R, 18), 0, OBST_H, frameOf(o.x, o.y, 0, 0), COL.pillar);
                 if (o.type === 'round') { prism(circ(ROUND_R, 28), 0, ROUND_H, frameOf(o.x, o.y, 0, 0), [45, 212, 191]); prism(circ(ROUND_R * 0.55, 20), ROUND_H, ROUND_H + 0.005, frameOf(o.x, o.y, 0, 0), [204, 251, 241]); }
                 if (o.type === 'wp') {
@@ -1520,7 +1623,7 @@ bool Path_Done(void) { return done; }`}
             }
             const T = robot3D();
             polys.sort((p, q) => q.depth - p.depth);
-            for (const p of polys) { ctx.fillStyle = p.fill; ctx.beginPath(); p.pr.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fill(); }
+            for (const p of polys) { if (p.img) { drawPainting(p); continue; } ctx.fillStyle = p.fill; ctx.beginPath(); p.pr.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fill(); }
             // bridge drop edges, labels
             for (const o of world.objects) if (o.type === 'bridge') {
                 const B = frameOf(o.x, o.y, 0, o.rot);
@@ -1528,6 +1631,8 @@ bool Path_Done(void) { return done; }`}
                 label3(B(0, 0, BRIDGE.height + 0.02), 'гүүр · 40 см', '#bae6fd');
             }
             for (const o of world.objects) if (o.type === 'wp') label3({x: o.x, y: o.y, z: 0.68}, String(o.n), '#7dd3fc', 13);
+            const artHere = st && artNear(world, st.x, st.y);
+            if (artHere) { const o = artHere.o, F = frameOf(o.x, o.y, 0, o.rot); artLabel(F(0, (o.artSide || 1) * (WALL_T / 2 + 0.02), ART.z0 + ART.h + 0.06), artHere, [artHere.art.title, artHere.art.by]); }
             if (g) label3({x: g.x, y: g.y, z: deckAt(world, g.x, g.y).z + 0.9}, 'ЗОРИЛТ', '#bae6fd', 11);
             // sensors
             if (input('rays').checked && sensors) {
@@ -1703,9 +1808,17 @@ bool Path_Done(void) { return done; }`}
                     ctx.fillStyle = '#bae6fd'; ctx.font = `${Math.max(9, sc * 0.16)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                     ctx.fillText('↗ 40 см', -L / 2 + rp / 2, 0); ctx.fillText('гүүр 2 м · 40 см', 0, 0); ctx.fillText('↘', L / 2 - rp / 2, 0);
                 });
-                if (o.type === 'wall') rot(o, () => { ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-WALL_LEN / 2 * sc, -WALL_T / 2 * sc, WALL_LEN * sc, WALL_T * sc); });
+                if (o.type === 'wall') rot(o, () => {
+                    ctx.fillStyle = '#e2e8f0'; ctx.fillRect(-WALL_LEN / 2 * sc, -WALL_T / 2 * sc, WALL_LEN * sc, WALL_T * sc);
+                    if (ARTS[o.art]) { const sd = o.artSide || 1, t = Math.max(3, 0.05 * sc); ctx.fillStyle = '#c9a227'; ctx.fillRect(-ART.w / 2 * sc, sd > 0 ? -WALL_T / 2 * sc - t : WALL_T / 2 * sc, ART.w * sc, t); }
+                });
                 if (o.type === 'round') { ctx.fillStyle = '#2dd4bf'; ctx.strokeStyle = '#ccfbf1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), ROUND_R * sc, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#134e4a'; ctx.font = `700 ${Math.max(9, sc * 0.13)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Ø50', X(o.x), Y(o.y)); }
                 if (o.type === 'pillar') { const g = ctx.createRadialGradient(X(o.x) - 3, Y(o.y) - 3, 1, X(o.x), Y(o.y), PILLAR_R * sc); g.addColorStop(0, '#cbd5e1'); g.addColorStop(1, '#475569'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(o.x), Y(o.y), PILLAR_R * sc, 0, TAU); ctx.fill(); }
+            }
+            for (const o of world.objects) if (o.type === 'wall' && ARTS[o.art]) {   // 🖼 next to the painting; its name pops up while the robot passes (drawn last, over the robot)
+                const sd = o.artSide || 1;
+                ctx.font = `${Math.max(10, sc * 0.13)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('🖼', X(o.x - Math.sin(o.rot) * sd * (WALL_T / 2 + 0.22)), Y(o.y + Math.cos(o.rot) * sd * (WALL_T / 2 + 0.22)));
             }
             // mapped edges (ToF)
             ctx.fillStyle = '#ef4444';
@@ -1758,6 +1871,17 @@ bool Path_Done(void) { return done; }`}
             ctx.restore();
             arrow(X(st.x), Y(st.y), st.th, geom.bodyR * sc + 10, '#fff');
             if (mission && mode === 'run' && mission.target) { ctx.strokeStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(X(mission.target.x), Y(mission.target.y), 5, 0, TAU); ctx.stroke(); }
+            const near = artNear(world, st.x, st.y);
+            if (near) {
+                const o = near.o, sd = o.artSide || 1, txt = `🖼 ${near.art.title}`;
+                const px = X(o.x - Math.sin(o.rot) * sd * (WALL_T / 2 + 0.22)), py = Y(o.y + Math.cos(o.rot) * sd * (WALL_T / 2 + 0.22)) - Math.max(26, sc * 0.6);
+                ctx.font = `700 ${Math.max(11, sc * 0.15)}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const tw = ctx.measureText(txt).width + 14, th = Math.max(20, sc * 0.26), bx = clamp(px - tw / 2, X(0) + 2, X(world.w) - tw - 2);
+                ctx.globalAlpha = clamp((ART.near - near.d) / 0.35, 0, 1);
+                ctx.fillStyle = 'rgba(12,18,32,.9)'; ctx.strokeStyle = 'rgba(253,230,138,.6)'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, py - th / 2, tw, th, 8) : ctx.rect(bx, py - th / 2, tw, th); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#fde68a'; ctx.fillText(txt, bx + tw / 2, py); ctx.globalAlpha = 1;
+            }
         }
         function arrow(x, y, a, len, color) {
             const ex = x + Math.cos(a) * len, ey = y - Math.sin(a) * len;
@@ -1833,6 +1957,6 @@ bool Path_Done(void) { return done; }`}
         };
     }
 
-    window.RobotLabMecanum = {mount, orbitRoute, spliceOrbit, effectiveRoute, ROUND_R, robotGeom, inverseKinematics, forwardKinematics, defaultWorld, clearance, deckAt, bridgeH, supportPose, senseAll, tofEdge, createState, step,
+    window.RobotLabMecanum = {mount, artNear, ARTS, orbitRoute, spliceOrbit, effectiveRoute, ROUND_R, robotGeom, inverseKinematics, forwardKinematics, defaultWorld, clearance, deckAt, bridgeH, supportPose, senseAll, tofEdge, createState, step,
         prepareRoute, headingAt, createMission, missionCmd, createMap, mapUpdate, castRay, FIRMWARE, LIMITS, BRIDGE, MOTOR, SENS, TOF_FLAT, EDGE_HALF};
 }());

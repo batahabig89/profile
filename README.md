@@ -395,6 +395,15 @@ Validation: `node --test tests/robot.test.cjs`.
 **Mecanum robot** (second tab, `templates/robot/mecanum.js`, loaded the first time the tab
 is opened; `#mecanum` in the URL opens it directly):
 
+- **Default scene** (8 × 7 m, 42 s): the robot climbs the bridge ramp, crosses the deck,
+  comes down, passes the white wall with the **Mona Lisa**, then goes exactly once round
+  the Ø50 cm object (⭕ on by default) facing it, and drives on through ⚑3 to the goal.
+- **🖼 Paintings**: a wall can carry the Mona Lisa (30 × 42 cm, in a gilded frame) on one
+  face — wall inspector: «🖼 Мона Лиза хөрөг» on/off, «⇄ Зургийг нөгөө талд». While the
+  robot is within 1.4 m in front of it, the name «Мона Лиза» · Леонардо да Винчи · 1503–1519
+  appears over the painting in 3D and on the 2D plan, and the log notes it once per pass.
+  The painting is drawn in code (a simplified rendering of the public-domain portrait) and
+  textured onto the wall in perspective; it is hidden when seen from behind the wall.
 - **Robot** (🤖 group at the top) — ■ square base with four mecanum wheels (X
   configuration) or ▲ equilateral triangle with three omni wheels (kiwi drive).
   **Тэнхлэгийн өргөн** is the distance between the wheels (20–100 cm), **Дугуйн

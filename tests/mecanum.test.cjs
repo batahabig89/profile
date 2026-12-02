@@ -154,8 +154,7 @@ test('on the bridge the robot drives straight along it, never crosswise', () => 
 });
 
 test('⭕ on a drawn route: the loop is spliced in where the route passes the object, exactly one turn, all stops kept', () => {
-    const g = M.robotGeom('square', 50, 10), world = M.defaultWorld(), obj = {type: 'round', x: 1.3, y: 4.6};
-    world.objects.push(obj);
+    const g = M.robotGeom('square', 50, 10), world = M.defaultWorld(), obj = world.objects.find(o => o.type === 'round');
     const orb = M.spliceOrbit(world.route, obj, M.ROUND_R + g.bodyR + 0.15);
     assert(Math.abs(Math.abs(orb.sweep) - 2 * Math.PI) < 1e-9, 'exactly 360°');
     assert.deepEqual(orb.pts[0], world.route[0]); assert.deepEqual(orb.pts.at(-1), world.route.at(-1));
@@ -177,8 +176,8 @@ test('⭕ on a drawn route: the loop is spliced in where the route passes the ob
 });
 
 test('⭕ is a switch on the object: the drawn route stays editable, the loop follows the object and can be turned off', () => {
-    const g = M.robotGeom('square', 50, 10), world = M.defaultWorld(), obj = {type: 'round', x: 1.3, y: 4.6, orbit: null};
-    world.objects.push(obj);
+    const g = M.robotGeom('square', 50, 10), world = M.defaultWorld(), obj = world.objects.find(o => o.type === 'round');
+    obj.orbit = null;
     const drawn = world.route.map(p => ({...p}));
     let e = M.effectiveRoute(world, g);
     assert.equal(e.orbits.length, 0); assert.equal(e.pts.length, world.route.length, 'off: just the drawn route');
@@ -187,9 +186,9 @@ test('⭕ is a switch on the object: the drawn route stays editable, the loop fo
     assert.equal(JSON.stringify(world.route), JSON.stringify(drawn), 'the drawn route itself is not changed');
     const ring = e.pts.slice(e.orbits[0].i0, e.orbits[0].i1 + 1), R = M.ROUND_R + g.bodyR + 0.15;
     assert(ring.every(q => Math.abs(Math.hypot(q.x - obj.x, q.y - obj.y) - R) < 1e-6), 'loop on the orbit radius');
-    obj.x = 1.4; const moved = M.effectiveRoute(world, g), m0 = moved.pts[moved.orbits[0].i0];
-    assert(Math.abs(Math.hypot(m0.x - 1.4, m0.y - 4.6) - R) < 1e-6, 'moving the object moves the loop');
-    world.route.splice(2, 0, {x: 1.0, y: 3.4});            // edit the drawn route
+    obj.x += 0.1; const moved = M.effectiveRoute(world, g), m0 = moved.pts[moved.orbits[0].i0];
+    assert(Math.abs(Math.hypot(m0.x - obj.x, m0.y - obj.y) - R) < 1e-6, 'moving the object moves the loop');
+    world.route.splice(2, 0, {x: 1.0, y: 3.1});            // edit the drawn route
     assert.equal(M.effectiveRoute(world, g).orbits.length, 1, 'editing the route keeps the loop');
     obj.orbit = null;
     assert.equal(M.effectiveRoute(world, g).pts.length, world.route.length, 'off again: straight route back');
@@ -215,4 +214,40 @@ test('on a ramp the chassis lies on its wheels: front axle on the slope, rear on
         const top = M.supportPose(world, g, 5, 5, 0);
         assert(Math.abs(top.z - M.BRIDGE.height) < 1e-9 && Math.abs(top.pitch) < 1e-9, 'level on the deck');
     }
+});
+
+test('default scene: over the bridge, past the Mona Lisa (its name shows only in front of it), one 360° loop round the object, to the goal', () => {
+    for (const type of ['square', 'triangle']) {
+        const world = M.defaultWorld(), g = M.robotGeom(type, 50, 10), obj = world.objects.find(o => o.type === 'round');
+        assert.equal(obj.orbit, 0, '⭕ is on by default');
+        const wall = world.objects.find(o => o.art === 'mona-lisa');
+        assert(wall && M.ARTS['mona-lisa'].title.includes('Мона Лиза'), 'a wall carries the Mona Lisa');
+        const eff = M.effectiveRoute(world, g);
+        assert.equal(eff.orbits.length, 1, 'the loop is spliced into the default route');
+        const route = M.prepareRoute(world, g, eff.pts, {T: 42, h1: 270 * D2R, orbits: eff.orbits});
+        const st = M.createState(g, world.route[0].x, world.route[0].y, 90 * D2R), ms = M.createMission(route, 90 * D2R);
+        const seen = [];
+        let around = 0, prev = null, maxZ = 0, sawArt = 0, artBeforeLoop = false;
+        for (let i = 0; i < 120 * 90 && !ms.done; i++) {
+            const cmd = M.missionCmd(g, st, route, ms, dt);
+            for (const e of ms.events) seen.push(e.type === 'checkpoint' ? e.cp.n : e.type === 'reached' ? 'goal' : e.type);
+            M.step(world, g, st, cmd, dt, true);
+            assert(st.event !== 'contact', `${type} touched something at (${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
+            maxZ = Math.max(maxZ, st.z);
+            const near = M.artNear(world, st.x, st.y);
+            if (near) { sawArt++; assert.equal(near.o, wall); if (around === 0) artBeforeLoop = true; }
+            const a = Math.atan2(st.y - obj.y, st.x - obj.x);
+            if (prev != null && ms.sRobot >= route.orbit.s0 && ms.sRobot <= route.orbit.s1) around += Math.atan2(Math.sin(a - prev), Math.cos(a - prev));
+            prev = a;
+        }
+        assert(ms.done && !ms.blocked, `${type} reached the goal`);
+        assert.deepEqual(seen, [1, 2, 3, 'goal']);
+        assert(Math.abs(maxZ - 0.4) < 1e-9, 'went over the 40 cm deck');
+        assert(sawArt > 0 && artBeforeLoop, 'passed in front of the painting after the bridge, before the loop');
+        assert(Math.abs(Math.abs(around) - 2 * Math.PI) < 12 * D2R, `${type}: one loop round the object (${(around / D2R).toFixed(0)}°)`);
+    }
+    const world = M.defaultWorld(), wall = world.objects.find(o => o.art);
+    assert(!M.artNear(world, wall.x + 0.6, wall.y), 'behind the wall: no name');
+    assert(!M.artNear(world, wall.x - 2.5, wall.y), 'far away: no name');
+    assert(M.artNear(world, wall.x - 0.6, wall.y), 'in front: the name shows');
 });
